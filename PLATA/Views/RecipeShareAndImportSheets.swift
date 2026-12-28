@@ -11,6 +11,7 @@ import UIKit
 struct RecipeShareSheet: View {
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var recipeStore: RecipeStore
+    @EnvironmentObject private var storeManager: StoreManager
     @ObservedObject private var l10n = PlataL10n.shared
 
     let baseStock: FilmStock
@@ -18,6 +19,7 @@ struct RecipeShareSheet: View {
     let params: DarkroomRecipeParams
     let previewPrint: UIImage?
     let onRecipeSaved: (FilmStock) -> Void
+    var onRequirePro: ((Ag47PaywallContext) -> Void)? = nil
 
     @State private var recipeName: String
     @State private var renderedCard: UIImage?
@@ -33,13 +35,15 @@ struct RecipeShareSheet: View {
         activeFilter: OpticalColorFilter,
         params: DarkroomRecipeParams,
         previewPrint: UIImage?,
-        onRecipeSaved: @escaping (FilmStock) -> Void
+        onRecipeSaved: @escaping (FilmStock) -> Void,
+        onRequirePro: ((Ag47PaywallContext) -> Void)? = nil
     ) {
         self.baseStock = baseStock
         self.activeFilter = activeFilter
         self.params = params
         self.previewPrint = previewPrint
         self.onRecipeSaved = onRecipeSaved
+        self.onRequirePro = onRequirePro
         _recipeName = State(initialValue: "\(baseStock.code) LAB")
     }
 
@@ -95,6 +99,11 @@ struct RecipeShareSheet: View {
 
                     // Primary action: Save to Darkroom Toning Card Box (strictly decoupled from Camera film rolls)
                     Button {
+                        guard storeManager.canSaveCustomRecipe else {
+                            dismiss()
+                            onRequirePro?(.customRecipe)
+                            return
+                        }
                         var savedParams = params
                         savedParams.defaultFilter = activeFilter
                         let created = recipeStore.saveCustomRecipe(
@@ -241,6 +250,11 @@ struct RecipeShareSheet: View {
     }
 
     private func exportCard(sharing: Bool) {
+        guard storeManager.canExportRecipeCard else {
+            dismiss()
+            onRequirePro?(.recipeCard)
+            return
+        }
         let sig = currentCardSignature
         if let pending = writingCard {
             if sharing && pending.signature == sig { shareItem = ShareableImage(image: pending.image) }

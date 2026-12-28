@@ -1348,7 +1348,7 @@ fun DarkroomScreen(
                     ) {
                         OutlinedTextField(
                             value = renameToningInput,
-                            onValueChange = { if (it.length <= 16) renameToningInput = it },
+                            onValueChange = { if (it.length <= 18 || it.length < renameToningInput.length) renameToningInput = it },
                             singleLine = true,
                             placeholder = { Text(tr("输入新名称..."), color = PlataMaterialColors.DimEngraving, fontSize = 12.sp) },
                             colors = OutlinedTextFieldDefaults.colors(

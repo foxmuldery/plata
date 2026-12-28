@@ -280,17 +280,20 @@ class RecipeRepository(private val context: Context) {
         prefs.edit().putBoolean(KEY_PRINT_SHOW_BRAND_STAMP, enabled).apply()
     }
 
-    fun loadPrintArtistNote(): String = prefs.getString(KEY_PRINT_ARTIST_NOTE, "") ?: ""
+    fun loadPrintArtistNote(): String = (prefs.getString(KEY_PRINT_ARTIST_NOTE, "") ?: "").take(42)
     fun setPrintArtistNote(note: String) {
         prefs.edit().putString(KEY_PRINT_ARTIST_NOTE, note.take(42)).apply()
     }
 
-    fun isPrintArtistNoteVisible(): Boolean =
-        if (prefs.contains(KEY_PRINT_SHOW_ARTIST_NOTE)) {
+    fun isPrintArtistNoteVisible(): Boolean {
+        val note = loadPrintArtistNote().trim()
+        if (note.isEmpty()) return false
+        return if (prefs.contains(KEY_PRINT_SHOW_ARTIST_NOTE)) {
             prefs.getBoolean(KEY_PRINT_SHOW_ARTIST_NOTE, false)
         } else {
-            loadPrintArtistNote().trim().isNotEmpty()
+            true
         }
+    }
 
     fun setPrintArtistNoteVisible(visible: Boolean) {
         prefs.edit().putBoolean(KEY_PRINT_SHOW_ARTIST_NOTE, visible).apply()
@@ -461,7 +464,7 @@ class RecipeRepository(private val context: Context) {
         val list = loadCustomRecipes().toMutableList()
         val idx = list.indexOfFirst { it.id == recipeId }
         if (idx < 0) return null
-        val safeTitle = trimmed.take(16)
+        val safeTitle = trimmed.take(18)
         val updated = list[idx].copy(
             displayNameZh = safeTitle,
             name = safeTitle.take(12).uppercase()

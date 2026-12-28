@@ -1439,7 +1439,8 @@ enum DarkroomRecipeCardRenderer {
                     kern: 2.1
                 )
 
-                let stackedLines = splitTitleIntoTwoLines(payload.displayTitle.uppercased())
+                let titleFont = UIFont.systemFont(ofSize: 64, weight: .bold)
+                let stackedLines = wrapTitleIntoTwoLines(payload.displayTitle.uppercased(), maxWidth: innerW, font: titleFont, kern: 0.6)
                 let titleBaseY = upperTop + 292
                 for (i, line) in stackedLines.enumerated() {
                     drawFittedText(
@@ -1447,7 +1448,7 @@ enum DarkroomRecipeCardRenderer {
                         x: innerX,
                         y: titleBaseY + CGFloat(i) * 70,
                         maxWidth: innerW,
-                        font: .systemFont(ofSize: 64, weight: .bold),
+                        font: titleFont,
                         color: colorTextPrimary,
                         kern: 0.6
                     )
@@ -2094,17 +2095,64 @@ enum DarkroomRecipeCardRenderer {
         (string as NSString).draw(at: point, withAttributes: attrs)
     }
 
+    private static func wrapTitleIntoTwoLines(_ title: String, maxWidth: CGFloat, font: UIFont, kern: CGFloat) -> [String] {
+        let attrs: [NSAttributedString.Key: Any] = [.font: font, .kern: kern]
+        func width(_ s: String) -> CGFloat { (s as NSString).size(withAttributes: attrs).width }
+        if width(title) <= maxWidth / 0.55 {
+            return [title]
+        }
+        let words = title.split(separator: " ").map(String.init)
+        var bestLine1 = ""
+        var bestLine2 = ""
+        var bestMaxW = CGFloat.greatestFiniteMagnitude
+        if words.count >= 2 {
+            for split in 1..<words.count {
+                let l1 = words[..<split].joined(separator: " ")
+                let l2 = words[split...].joined(separator: " ")
+                let m = max(width(l1), width(l2))
+                if m < bestMaxW {
+                    bestMaxW = m
+                    bestLine1 = l1
+                    bestLine2 = l2
+                }
+            }
+        }
+        let chars = Array(title)
+        if chars.count >= 2 && bestMaxW > maxWidth / 0.55 {
+            for idx in 1..<chars.count {
+                let l1 = String(chars[..<idx]).trimmingCharacters(in: .whitespaces)
+                let l2 = String(chars[idx...]).trimmingCharacters(in: .whitespaces)
+                guard !l1.isEmpty, !l2.isEmpty else { continue }
+                let m = max(width(l1), width(l2))
+                if m < bestMaxW {
+                    bestMaxW = m
+                    bestLine1 = l1
+                    bestLine2 = l2
+                }
+            }
+        }
+        return (!bestLine1.isEmpty && !bestLine2.isEmpty) ? [bestLine1, bestLine2] : [title]
+    }
+
     private static func drawFittedText(_ string: String, x: CGFloat, y: CGFloat, maxWidth: CGFloat, font: UIFont, color: UIColor, kern: CGFloat) {
         var curFont = font
-        var attrs: [NSAttributedString.Key: Any] = [.font: curFont, .foregroundColor: color, .kern: kern]
+        let style = NSMutableParagraphStyle()
+        style.lineBreakMode = .byTruncatingTail
+        var attrs: [NSAttributedString.Key: Any] = [.font: curFont, .foregroundColor: color, .kern: kern, .paragraphStyle: style]
         var sz = (string as NSString).size(withAttributes: attrs)
         if sz.width > maxWidth && sz.width > 1 {
-            let ratio = max(0.55, maxWidth / sz.width)
+            let ratio = max(0.48, maxWidth / sz.width)
             curFont = UIFont(descriptor: font.fontDescriptor, size: (font.pointSize * ratio).rounded(.down))
             attrs[.font] = curFont
+            sz = (string as NSString).size(withAttributes: attrs)
         }
         let dy = (font.pointSize - curFont.pointSize) * 0.45
-        (string as NSString).draw(at: CGPoint(x: x, y: y + dy), withAttributes: attrs)
+        if sz.width > maxWidth {
+            let rect = CGRect(x: x, y: y + dy, width: maxWidth, height: curFont.lineHeight * 1.15)
+            (string as NSString).draw(with: rect, options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine], attributes: attrs, context: nil)
+        } else {
+            (string as NSString).draw(at: CGPoint(x: x, y: y + dy), withAttributes: attrs)
+        }
     }
 
     private static func drawRightAlignedText(_ string: String, rightX: CGFloat, y: CGFloat, font: UIFont, color: UIColor, kern: CGFloat) {

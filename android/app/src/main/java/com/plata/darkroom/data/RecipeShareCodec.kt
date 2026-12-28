@@ -1521,7 +1521,7 @@ object DarkroomRecipeCardRenderer {
                     typeface = mono; color = alphaColor(COLOR_WARM_SILVER, 0.72f); textSize = 13f; letterSpacing = 0.16f
                 })
 
-                val lines = splitTitleIntoTwoLines(payload.displayTitle().uppercase(Locale.US))
+                val lines = wrapTitleIntoTwoLines(payload.displayTitle().uppercase(Locale.US), innerW, 64f, sansBold)
                 val titleBaseY = upperTop + 340f
                 lines.forEachIndexed { idx, line ->
                     drawFittedText(canvas, line, innerX, titleBaseY + idx * 70f, innerW, 64f, sansBold, COLOR_TEXT_PRIMARY)
@@ -1889,14 +1889,51 @@ object DarkroomRecipeCardRenderer {
         canvas.drawLine(x0, y0, x1, y1, Paint().apply { color = alphaWhite(alpha); strokeWidth = 1f })
     }
 
+    private fun wrapTitleIntoTwoLines(title: String, maxWidth: Float, baseSize: Float, typeface: Typeface): List<String> {
+        val measurePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            this.typeface = typeface; textSize = baseSize
+        }
+        val singleLineCap = maxWidth / 0.55f
+        if (measurePaint.measureText(title) <= singleLineCap) {
+            return listOf(title)
+        }
+        var bestL1 = ""
+        var bestL2 = ""
+        var bestMax = Float.MAX_VALUE
+        val parts = title.split(" ").filter { it.isNotEmpty() }
+        if (parts.size >= 2) {
+            for (split in 1 until parts.size) {
+                val l1 = parts.subList(0, split).joinToString(" ")
+                val l2 = parts.subList(split, parts.size).joinToString(" ")
+                val m = max(measurePaint.measureText(l1), measurePaint.measureText(l2))
+                if (m < bestMax) {
+                    bestMax = m; bestL1 = l1; bestL2 = l2
+                }
+            }
+        }
+        if (title.length >= 2 && bestMax > singleLineCap) {
+            for (idx in 1 until title.length) {
+                val l1 = title.substring(0, idx).trim()
+                val l2 = title.substring(idx).trim()
+                if (l1.isEmpty() || l2.isEmpty()) continue
+                val m = max(measurePaint.measureText(l1), measurePaint.measureText(l2))
+                if (m < bestMax) {
+                    bestMax = m; bestL1 = l1; bestL2 = l2
+                }
+            }
+        }
+        return if (bestL1.isNotEmpty() && bestL2.isNotEmpty()) listOf(bestL1, bestL2) else listOf(title)
+    }
+
     private fun drawFittedText(canvas: Canvas, text: String, x: Float, baselineY: Float, maxWidth: Float, baseSize: Float, typeface: Typeface, color: Int) {
-        val p = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        val p = android.text.TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             this.typeface = typeface; this.color = color; textSize = baseSize
         }
         val measured = p.measureText(text)
         if (measured > maxWidth && measured > 1f) {
-            p.textSize = (baseSize * (maxWidth / measured).coerceAtLeast(0.55f))
+            p.textSize = (baseSize * (maxWidth / measured).coerceAtLeast(0.48f))
         }
-        canvas.drawText(text, x, baselineY, p)
+        val fitted = android.text.TextUtils.ellipsize(text, p, maxWidth, android.text.TextUtils.TruncateAt.END).toString()
+        canvas.drawText(fitted, x, baselineY, p)
     }
 }

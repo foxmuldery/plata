@@ -1934,8 +1934,10 @@ final class OpticalPreferences: ObservableObject {
         }
         let savedArtistNote = String((UserDefaults.standard.string(forKey: printArtistNoteKey) ?? "").prefix(42))
         self.printArtistNote = savedArtistNote
-        if UserDefaults.standard.object(forKey: printShowArtistNoteKey) == nil {
-            self.printShowArtistNote = !savedArtistNote.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        if savedArtistNote.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            self.printShowArtistNote = false
+        } else if UserDefaults.standard.object(forKey: printShowArtistNoteKey) == nil {
+            self.printShowArtistNote = true
         } else {
             self.printShowArtistNote = UserDefaults.standard.bool(forKey: printShowArtistNoteKey)
         }

@@ -47,6 +47,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -176,21 +177,31 @@ internal fun PrintRoomScreen(
     var activeTab by remember { mutableStateOf(PrintStudioTab.MOUNT) }
     var pendingDeleteIdentity by remember { mutableStateOf<String?>(null) }
     var pendingDeleteWasStarred by remember { mutableStateOf(false) }
+    var isSpecAccordionOpen by remember { mutableStateOf(false) }
+    var showNoteEditor by remember { mutableStateOf(false) }
+    var isAdjustingCrop by remember { mutableStateOf(false) }
+    val latestArtistNote by rememberUpdatedState(artistNote)
+    val latestOnToggleArtistNote by rememberUpdatedState(onToggleArtistNote)
+    fun closeNoteEditorIfOpen() {
+        if (!showNoteEditor) return
+        showNoteEditor = false
+        if (latestArtistNote.trim().isEmpty()) {
+            latestOnToggleArtistNote(false)
+        }
+    }
     LaunchedEffect(currentNegativeIdentity, isBusyLoadingNegative) {
+        closeNoteEditorIfOpen()
         if (pendingDeleteIdentity != null &&
             (pendingDeleteIdentity != currentNegativeIdentity || isBusyLoadingNegative)
         ) {
             pendingDeleteIdentity = null
         }
     }
-    var isSpecAccordionOpen by remember { mutableStateOf(false) }
-    var showNoteEditor by remember { mutableStateOf(false) }
-    var isAdjustingCrop by remember { mutableStateOf(false) }
-    fun closeNoteEditorIfOpen() {
-        if (!showNoteEditor) return
-        showNoteEditor = false
-        if (artistNote.trim().isEmpty()) {
-            onToggleArtistNote(false)
+    DisposableEffect(Unit) {
+        onDispose {
+            if (latestArtistNote.trim().isEmpty()) {
+                latestOnToggleArtistNote(false)
+            }
         }
     }
     fun applyTransformWithClampedPan(next: PrintCropTransform) {
@@ -326,6 +337,7 @@ internal fun PrintRoomScreen(
                     .height(38.dp)
                     .clickable {
                         audio.playFilterClick()
+                        closeNoteEditorIfOpen()
                         onBackToCamera()
                     },
                 contentAlignment = Alignment.CenterStart
@@ -1577,6 +1589,7 @@ internal fun PrintRoomScreen(
                     )
                     .clickable {
                         audio.playSwitchSnap()
+                        closeNoteEditorIfOpen()
                         onBackToDarkroom()
                     }
                     .padding(horizontal = if (isLandscapeBar) 11.dp else 13.dp),
@@ -1635,7 +1648,7 @@ internal fun PrintRoomScreen(
                                         .clickable {
                                             audio.playSwitchSnap()
                                             onSelectMatStyle(style)
-                                            if (!style.supportsExhibitionPlaque) closeNoteEditorIfOpen()
+                                            closeNoteEditorIfOpen()
                                         },
                                     horizontalAlignment = Alignment.CenterHorizontally,
                                     verticalArrangement = Arrangement.spacedBy(5.dp)
@@ -1665,7 +1678,7 @@ internal fun PrintRoomScreen(
                                         .clickable {
                                             audio.playSwitchSnap()
                                             onSelectMatStyle(style)
-                                            if (!style.supportsExhibitionPlaque) closeNoteEditorIfOpen()
+                                            closeNoteEditorIfOpen()
                                         },
                                     horizontalAlignment = Alignment.CenterHorizontally,
                                     verticalArrangement = Arrangement.spacedBy(5.dp)
@@ -1755,7 +1768,7 @@ internal fun PrintRoomScreen(
                                 modifier = Modifier.clickable {
                                     audio.playSwitchSnap()
                                     onSelectMatStyle(style)
-                                    if (!style.supportsExhibitionPlaque) closeNoteEditorIfOpen()
+                                    closeNoteEditorIfOpen()
                                 }
                             ) {
                                 Box {
@@ -1979,7 +1992,7 @@ internal fun PrintRoomScreen(
                                 }
                                 BasicTextField(
                                     value = artistNote,
-                                    onValueChange = { if (it.length <= 42) onArtistNoteChange(it) },
+                                    onValueChange = { if (it.length <= 42 || it.length < artistNote.length) onArtistNoteChange(it) },
                                     singleLine = true,
                                     textStyle = TextStyle(color = warmIvory, fontSize = 12.sp),
                                     cursorBrush = SolidColor(warmIvory),
@@ -2042,9 +2055,15 @@ internal fun PrintRoomScreen(
                                 val wasMatted = ensureMattedForPlaque()
                                 if (!wasMatted || !showArtistNote) {
                                     onToggleArtistNote(true)
-                                    showNoteEditor = true
+                                    if (hasProAccess) {
+                                        showNoteEditor = true
+                                    }
                                 } else if (artistNote.trim().isEmpty()) {
-                                    showNoteEditor = true
+                                    if (hasProAccess) {
+                                        showNoteEditor = true
+                                    } else {
+                                        onToggleArtistNote(true)
+                                    }
                                 } else {
                                     onToggleArtistNote(false)
                                     showNoteEditor = false

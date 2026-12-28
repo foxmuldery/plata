@@ -1726,6 +1726,15 @@ final class MonochromeEngine: @unchecked Sendable {
                         toning: toning,
                         plaque: plaque
                     )
+                } else if matStyle == .instantPlate {
+                    drawInstantBottomPanelPlaque(
+                        in: cg,
+                        photoRect: photoRect,
+                        bottomPad: CGFloat(bottomPad),
+                        shortEdge: CGFloat(shortEdge),
+                        toning: toning,
+                        plaque: plaque
+                    )
                 } else {
                     drawContemporaryExhibitionPlaque(
                         in: cg,
@@ -1734,7 +1743,7 @@ final class MonochromeEngine: @unchecked Sendable {
                         shortEdge: CGFloat(shortEdge),
                         toning: toning,
                         isDarkMount: matStyle.isDarkMount,
-                        isInstantPlate: (matStyle == .instantPlate),
+                        isInstantPlate: false,
                         plaque: plaque
                     )
                 }
@@ -1858,6 +1867,149 @@ final class MonochromeEngine: @unchecked Sendable {
     /// Contemporary gallery plaque: ZERO darkroom HI/SH/GR/GN recipe sliders.
     /// Pairs clean Film Info (stock / filter / toning + date) directly WITH the 7-step silver-gelatin
     /// tonal swatch strip on the left cluster, balanced by the disciplined crimson ● Ag47 colophon on the right.
+    /// Editorial bottom white signature panel for Landscape/Square Instant Plate (横图/方图 -> 底下白),
+    /// matching `PrintRoomScreenView.instantBottomPanelPlaque` 1:1 with a 2-line centered artist note above the footer.
+    private func drawInstantBottomPanelPlaque(
+        in cg: CGContext,
+        photoRect: CGRect,
+        bottomPad: CGFloat,
+        shortEdge: CGFloat,
+        toning: PaperToning,
+        plaque: ExhibitionPlaqueSpec
+    ) {
+        let inkPrimary = UIColor(red: 28.0 / 255.0, green: 28.0 / 255.0, blue: 31.0 / 255.0, alpha: 0.92)
+        let inkSecondary = UIColor(red: 98.0 / 255.0, green: 98.0 / 255.0, blue: 104.0 / 255.0, alpha: 0.88)
+        let crimsonDot = UIColor(red: 200.0 / 255.0, green: 35.0 / 255.0, blue: 44.0 / 255.0, alpha: 1.0)
+
+        let leftX = photoRect.minX
+        let rightX = photoRect.maxX
+        let availableW = photoRect.width
+        let titleFontSize = max(14.0, (shortEdge * 0.018).rounded())
+        let metaFontSize = max(11.5, (shortEdge * 0.0135).rounded())
+        let noteFontSize = max(16.0, (shortEdge * 0.022).rounded())
+        let brandSize = max(25.0, (shortEdge * 0.037).rounded())
+        let showDate = plaque.showFilmInfo && !plaque.dateStamp.isEmpty
+        let note = plaque.trimmedNote
+        let rowH = max(metaFontSize * 1.2, max(12.0, (shortEdge * 0.015).rounded()))
+        let bottomMargin = max(20.0, shortEdge * 0.062)
+
+        let titleStep = plaque.showFilmInfo ? (titleFontSize * 1.38) : 0
+        let metaStep = (showDate || plaque.showTonalSwatches) ? rowH : 0
+        let footerH = max(titleStep + metaStep, plaque.showBrandStamp ? brandSize : 0)
+        let footerTop = photoRect.maxY + max(bottomPad * 0.24, bottomPad - bottomMargin - footerH)
+        let leftColMaxW = plaque.showBrandStamp ? availableW * 0.72 : availableW
+
+        if !note.isEmpty {
+            let noteStyle = NSMutableParagraphStyle()
+            noteStyle.alignment = .left
+            noteStyle.lineBreakMode = .byTruncatingTail
+            let noteFont = UIFont(name: "Georgia-Italic", size: noteFontSize)
+                ?? UIFont.italicSystemFont(ofSize: noteFontSize)
+            let noteAttrs: [NSAttributedString.Key: Any] = [
+                .font: noteFont,
+                .foregroundColor: inkPrimary,
+                .paragraphStyle: noteStyle
+            ]
+            let maxNoteH = noteFont.lineHeight * 2.15
+            let noteTopBound = photoRect.maxY + max(16.0, shortEdge * 0.03)
+            let noteBottomBound = footerTop - max(12.0, shortEdge * 0.018)
+            let availH = max(noteFont.lineHeight, noteBottomBound - noteTopBound)
+            let nsNote = NSString(string: "“\(note)”")
+            let measured = nsNote.boundingRect(
+                with: CGSize(width: availableW, height: min(maxNoteH, availH)),
+                options: [.usesLineFragmentOrigin, .usesFontLeading, .truncatesLastVisibleLine],
+                attributes: noteAttrs,
+                context: nil
+            )
+            let drawH = min(maxNoteH, max(noteFont.lineHeight, ceil(measured.height)))
+            let drawY = max(noteTopBound, noteTopBound + (availH - drawH) * 0.5)
+            nsNote.draw(
+                with: CGRect(x: leftX, y: drawY, width: availableW, height: drawH),
+                options: [.usesLineFragmentOrigin, .usesFontLeading, .truncatesLastVisibleLine],
+                attributes: noteAttrs,
+                context: nil
+            )
+        }
+
+        var cursorY = footerTop
+        if plaque.showFilmInfo {
+            let filterPart = plaque.filterCode == "OFF" ? "" : " · \(plaque.filterCode)"
+            let headline = "\(plaque.stockCode)\(filterPart) · \(plaque.toningCode)"
+            let headlineAttrs: [NSAttributedString.Key: Any] = [
+                .font: UIFont.monospacedSystemFont(ofSize: titleFontSize, weight: .semibold),
+                .foregroundColor: inkPrimary,
+                .kern: titleFontSize * 0.10
+            ]
+            NSString(string: headline).draw(
+                in: CGRect(x: leftX, y: cursorY, width: leftColMaxW, height: titleFontSize * 1.42),
+                withAttributes: headlineAttrs
+            )
+            cursorY += titleFontSize * 1.38
+        }
+
+        if showDate || plaque.showTonalSwatches {
+            var xCursor = leftX
+            if showDate {
+                let dateAttrs: [NSAttributedString.Key: Any] = [
+                    .font: UIFont.monospacedSystemFont(ofSize: metaFontSize, weight: .regular),
+                    .foregroundColor: inkSecondary,
+                    .kern: metaFontSize * 0.06
+                ]
+                let dateSize = NSString(string: plaque.dateStamp).size(withAttributes: dateAttrs)
+                NSString(string: plaque.dateStamp).draw(
+                    at: CGPoint(x: xCursor, y: cursorY + (rowH - dateSize.height) * 0.5),
+                    withAttributes: dateAttrs
+                )
+                xCursor += dateSize.width + max(12.0, shortEdge * 0.016)
+            }
+            if plaque.showTonalSwatches {
+                let swatches = ExhibitionPlaqueSpec.swatchColors(for: toning, stockCode: plaque.stockCode)
+                let swatchW = max(15.0, (shortEdge * 0.020).rounded())
+                let swatchH = max(11.0, (shortEdge * 0.014).rounded())
+                let gap = max(1.5, (shortEdge * 0.0022).rounded())
+                let swY = cursorY + (rowH - swatchH) * 0.5
+                cg.saveGState()
+                for (idx, color) in swatches.enumerated() {
+                    let rect = CGRect(x: xCursor + CGFloat(idx) * (swatchW + gap), y: swY, width: swatchW, height: swatchH)
+                    cg.setFillColor(color.cgColor)
+                    cg.fill(rect)
+                    cg.setStrokeColor(UIColor(white: 0.12, alpha: 0.16).cgColor)
+                    cg.setLineWidth(max(0.8, shortEdge * 0.0007))
+                    cg.stroke(rect)
+                }
+                cg.restoreGState()
+            }
+            cursorY += rowH
+        }
+
+        if plaque.showBrandStamp {
+            let brandFont = UIFont.systemFont(ofSize: brandSize, weight: .bold)
+            let brandText = "Ag47"
+            let brandAttrs: [NSAttributedString.Key: Any] = [
+                .font: brandFont,
+                .foregroundColor: inkPrimary,
+                .kern: -brandSize * 0.028
+            ]
+            let textSize = NSString(string: brandText).size(withAttributes: brandAttrs)
+            let textY = (footerTop + footerH) - textSize.height
+            let textX = rightX - textSize.width
+            NSString(string: brandText).draw(at: CGPoint(x: textX, y: textY), withAttributes: brandAttrs)
+
+            let dotD = max(9.6, brandSize * 0.32)
+            let dotGap = max(6.0, brandSize * 0.22)
+            let dotRect = CGRect(
+                x: textX - dotGap - dotD,
+                y: textY + (textSize.height - dotD) * 0.5 + brandSize * 0.02,
+                width: dotD,
+                height: dotD
+            )
+            cg.saveGState()
+            cg.setFillColor(crimsonDot.cgColor)
+            cg.fillEllipse(in: dotRect)
+            cg.restoreGState()
+        }
+    }
+
     private func drawContemporaryExhibitionPlaque(
         in cg: CGContext,
         photoRect: CGRect,

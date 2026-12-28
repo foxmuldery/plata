@@ -653,9 +653,17 @@ private fun PlataAppRoot(
 
     val cardLock = remember { kotlinx.coroutines.sync.Mutex() }
     fun exportCard(payload: PlataRecipePayload, onSaved: ((Boolean) -> Unit)? = null) {
+        val freshLicensed = refreshEntitlementForAction()
+        if (!recipeRepo.canExportRecipeCard(freshLicensed)) {
+            showRecipeShareSheet = false
+            onSaved?.invoke(false)
+            paywallContext = Ag47PaywallContext.RecipeCard
+            return
+        }
         val sharing = onSaved == null
         val image = currentNegative
-        val signature = "${RecipeShareCodec.encodeR2BatchCode(payload)}|${payload.displayTitle()}|$sourceID:${image?.generationId}:${image?.width}x${image?.height}"
+        val snapshotParams = params
+        val signature = "${RecipeShareCodec.encodeR2BatchCode(payload)}|${payload.displayTitle()}|$sourceID:${image?.generationId}:${image?.width}x${image?.height}|$snapshotParams"
         scope.launch {
             val result = cardLock.withLock {
                 if (sharing) {
@@ -666,7 +674,14 @@ private fun PlataAppRoot(
                 }
                 val saved = withContext(Dispatchers.IO) {
                     runCatching {
-                        val card = DarkroomRecipeCardRenderer.renderCard(payload, image)
+                        val developed = image?.let {
+                            PlataOffscreenExporter.renderDevelopedPreviewBitmap(context, it, snapshotParams, maxLongEdge = 640)
+                        }
+                        val card = try {
+                            DarkroomRecipeCardRenderer.renderCard(payload, developed ?: image)
+                        } finally {
+                            if (developed != null && developed !== image && !developed.isRecycled) developed.recycle()
+                        }
                         try {
                             PlataOffscreenExporter.saveStandaloneBitmapToGallery(context, card,
                                 "Ag47_CARD_${payload.displayTitle()}", allowShareOnGalleryFailure = sharing)
@@ -698,6 +713,7 @@ private fun PlataAppRoot(
     }
 
     fun stepNegative(delta: Int) {
+        if (isExposing || isPreparingShare) return
         val files = negativeFiles
         val request = negativeBrowseRequests.request(activeNegativeIndex, delta, files, selection)
         if (request == null) {
@@ -1922,10 +1938,30 @@ private fun PlataAppRoot(
             }
 
             showRecipeShareSheet -> {
+                var developedCardPreview by remember { mutableStateOf<Bitmap?>(null) }
+                LaunchedEffect(showRecipeShareSheet, currentNegative, params) {
+                    val src = currentNegative ?: return@LaunchedEffect
+                    val snapParams = params
+                    val rendered = withContext(Dispatchers.IO) {
+                        PlataOffscreenExporter.renderDevelopedPreviewBitmap(context, src, snapParams, maxLongEdge = 640)
+                    }
+                    val prev = developedCardPreview
+                    developedCardPreview = rendered
+                    if (prev != null && prev !== src && prev !== rendered && !prev.isRecycled) {
+                        prev.recycle()
+                    }
+                }
+                DisposableEffect(Unit) {
+                    onDispose {
+                        val prev = developedCardPreview
+                        if (prev != null && prev !== currentNegative && !prev.isRecycled) prev.recycle()
+                        developedCardPreview = null
+                    }
+                }
                 RecipeShareSheet(
                     baseRecipe = selectedRecipe,
                     params = params,
-                    previewPrint = currentNegative,
+                    previewPrint = developedCardPreview ?: currentNegative,
                     audio = audio,
                     onSaveToCamera = { customName ->
                         val freshLicensed = refreshEntitlementForAction()
@@ -2218,6 +2254,7 @@ private fun PlataAppRoot(
                             showHighlightZebra = params.showHighlightZebra
                         )
                         activeMemorySlot = null
+                        activeToningCardId = null
                         diagnostics.log("Emulsion", "Loaded silver preset ${chosen.name} (filter=${resolvedFilter.code})")
                         postBanner(PlataL10n.trf("已装入 · %@", appLanguage, chosen.name))
                     },
@@ -2695,6 +2732,8 @@ private fun PlataAppRoot(
                             opticalFocusX = params.opticalFocusX,
                             opticalFocusY = params.opticalFocusY
                         )
+                        activeMemorySlot = null
+                        activeToningCardId = null
                         postBanner("${recipe.name} · ${PlataL10n.tr(recipe.displayNameZh, appLanguage)}")
                     },
                     onSelectFilter = { filter ->
@@ -3026,6 +3065,7 @@ private fun PlataAppRoot(
                             showHighlightZebra = params.showHighlightZebra
                         )
                         activeMemorySlot = null
+                        activeToningCardId = null
                         diagnostics.log("Darkroom", "Quick-switched darkroom preset to ${chosen.name} (filter=${resolvedFilter.code})")
                         postBanner(PlataL10n.trf("已换卷重洗 · %@", appLanguage, chosen.name))
                     },
@@ -3245,6 +3285,7 @@ private fun PlataAppRoot(
                         postBanner(PlataL10n.tr("已复位构图", appLanguage))
                     },
                     onPickFromGallery = {
+                        if (isExposing || isPreparingShare) return@DarkroomScreen
                         galleryPickerLauncher.launch(
                             PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
                         )
@@ -3432,6 +3473,14 @@ private fun PlataAppRoot(
                     val shouldSaveToGallery = !autoCompressedShareOnly
                     val negIdentity = "$sourceID:${source.generationId}"
                     val activeStock = effectivePhysicalRecipe()
+                    val effectivePlaqueDescriptor = when (cleanParams.effectiveMatStyle) {
+                        PrintMatStyle.FULL_BLEED -> "none"
+                        PrintMatStyle.FILM_STRIP -> "strip:${plaque.stockCode}"
+                        else -> {
+                            val dateKey = if (plaque.showFilmInfo) plaque.dateStamp else ""
+                            "info=${plaque.showFilmInfo}|sw=${plaque.showTonalSwatches}|br=${plaque.showBrandStamp}|n=${plaque.trimmedNote}|s=${plaque.stockCode}|f=${plaque.filterCode}|t=${plaque.toningCode}|d=$dateKey"
+                        }
+                    }
                     val currentSignature = com.plata.darkroom.model.PrintExportSignatureBuilder.build(
                         negativeIdentity = negIdentity,
                         recipeId = activeStock.id,
@@ -3443,7 +3492,7 @@ private fun PlataAppRoot(
                         useSpectralLUT = spectralEngineEnabled,
                         paramsDescriptor = cleanParams.toString(),
                         cropDescriptor = snapshotCrop.toString(),
-                        plaqueDescriptor = plaque.toString()
+                        plaqueDescriptor = effectivePlaqueDescriptor
                     )
 
                     if (isExposing || isPreparingShare) return
@@ -3485,6 +3534,8 @@ private fun PlataAppRoot(
                     val snapshotPreset = effectivePreset
                     val snapshotRecipe = activeStock
                     val snapshotNegativeFile = displayedNegativeFile
+                    val startedSourceId = sourceID
+                    val startedBmp = source
                     scope.launch {
                         // Start rendering while the exposure feedback is visible.
                         val result = withContext(Dispatchers.IO) {
@@ -3548,10 +3599,15 @@ private fun PlataAppRoot(
                         if (result != null) {
                             val (printRes, cardOk, srcDims) = result
                             val didSavePrint = (printRes.galleryUri != null)
-                            if (autoCompressedShareOnly && !didSavePrint) {
-                                printExportCache.recordShareOnly(currentSignature, printRes)
-                            } else {
-                                printExportCache.recordExport(currentSignature, printRes, didSaveToGallery = didSavePrint)
+                            val stillSameNegative = (sourceID == startedSourceId &&
+                                displayedNegativeFile == snapshotNegativeFile &&
+                                currentNegative === startedBmp)
+                            if (stillSameNegative) {
+                                if (autoCompressedShareOnly && !didSavePrint) {
+                                    printExportCache.recordShareOnly(currentSignature, printRes)
+                                } else {
+                                    printExportCache.recordExport(currentSignature, printRes, didSaveToGallery = didSavePrint)
+                                }
                             }
                             diagnostics.recordExportTelemetry(
                                 route = if (sharing) "PRINT_SHARE" else "PRINT_SAVE",
@@ -3566,31 +3622,33 @@ private fun PlataAppRoot(
                             )
                             val triggerLabel = if (sharing) "share" else "expose"
                             if (didSavePrint) {
-                                pendingRecipeCard = currentSignature.takeIf { snapshotDualCard && !cardOk }
-                                savedRecipeCard = cardSignature.takeIf { snapshotDualCard && cardOk }
                                 if (!retryCard) {
                                     recipeRepo.consumeFreePrintIfNeeded(licenseSnapshot.isLicensed)
                                     proStateNonce += 1
                                 }
                                 audio.playDarkroomDone()
                                 diagnostics.log("PrintRoom", "Exposed gallery print (trigger=$triggerLabel, preset=${snapshotPreset.name}, src=${srcDims.first}x${srcDims.second}, out=${printRes.width}x${printRes.height}, ${printRes.fileName}, mat=${cleanParams.effectiveMatStyle.name}, aspect=${snapshotCrop.aspect.code}, plaque=${plaque.hasAnyContent}, dualCard=$snapshotDualCard, cardOk=$cardOk)")
-                                exportResult = printRes
-                                postBanner(
-                                    when {
-                                        snapshotDualCard && cardOk ->
-                                            PlataL10n.tr("双图流已存相册（成片 + 配方卡）", appLanguage)
-                                        snapshotDualCard && !cardOk ->
-                                            PlataL10n.tr("主成片已存相册，但配方卡保存失败", appLanguage)
-                                        else ->
-                                            PlataL10n.tr("已冲印保存至相册", appLanguage)
-                                    }
-                                )
+                                if (stillSameNegative) {
+                                    pendingRecipeCard = currentSignature.takeIf { snapshotDualCard && !cardOk }
+                                    savedRecipeCard = cardSignature.takeIf { snapshotDualCard && cardOk }
+                                    exportResult = printRes
+                                    postBanner(
+                                        when {
+                                            snapshotDualCard && cardOk ->
+                                                PlataL10n.tr("双图流已存相册（成片 + 配方卡）", appLanguage)
+                                            snapshotDualCard && !cardOk ->
+                                                PlataL10n.tr("主成片已存相册，但配方卡保存失败", appLanguage)
+                                            else ->
+                                                PlataL10n.tr("已冲印保存至相册", appLanguage)
+                                        }
+                                    )
+                                }
                             } else if (autoCompressedShareOnly) {
                                 diagnostics.log("PrintRoom", "Prepared social-optimized share print (${snapshotPreset.name}, ${printRes.width}x${printRes.height}, ${printRes.fileName})")
                             } else {
                                 diagnostics.log("PrintRoom", "Share print local gallery save skipped; launching share sheet directly (${printRes.fileName})", level = "WARN")
                             }
-                            if (sharing) {
+                            if (sharing && stillSameNegative) {
                                 sharePrint(printRes, "分享 Ag47 银盐成片")
                             }
                         } else {
@@ -3690,6 +3748,7 @@ private fun PlataAppRoot(
                     onToggleStarNegative = { toggleCurrentNegativeStar() },
                     onDeleteCurrentNegative = { expectedPath -> deleteCurrentNegative(expectedPath) },
                     onPickFromGallery = {
+                        if (isExposing || isPreparingShare) return@PrintRoomScreen
                         galleryPickerLauncher.launch(
                             PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
                         )
@@ -3711,10 +3770,20 @@ private fun PlataAppRoot(
                     },
                     onToggleBrandStamp = {
                         val next = !showBrandOnPrint
+                        if (!next && !recipeRepo.canHideBrandStamp(refreshEntitlementForAction())) {
+                            audio.playFilterClick()
+                            paywallContext = Ag47PaywallContext.BrandStamp
+                            return@PrintRoomScreen
+                        }
                         showBrandOnPrint = next
                         recipeRepo.setPrintShowBrandStampEnabled(next)
                     },
                     onToggleArtistNote = { visible ->
+                        if (visible && !recipeRepo.canHideBrandStamp(refreshEntitlementForAction())) {
+                            audio.playFilterClick()
+                            paywallContext = Ag47PaywallContext.BrandStamp
+                            return@PrintRoomScreen
+                        }
                         showArtistNoteOnPrint = visible
                         recipeRepo.setPrintArtistNoteVisible(visible)
                     },

@@ -154,7 +154,7 @@ fun RecipeShareSheet(
         ) {
             OutlinedTextField(
                 value = recipeName,
-                onValueChange = { if (it.length <= 18) recipeName = it },
+                onValueChange = { if (it.length <= 18 || it.length < recipeName.length) recipeName = it },
                 singleLine = true,
                 label = { Text(tr("配方名称"), color = PlataColors.TextMuted, fontSize = 12.sp) },
                 colors = OutlinedTextFieldDefaults.colors(

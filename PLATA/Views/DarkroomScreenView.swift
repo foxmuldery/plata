@@ -725,6 +725,10 @@ struct DarkroomScreenView: View {
         }
         .onChange(of: pickerItem) { _, item in
             guard let item else { return }
+            if isExposing || isPreparingShare {
+                pickerItem = nil
+                return
+            }
             pendingStep = nil
             importTask?.cancel()
             importGeneration &+= 1
@@ -856,9 +860,13 @@ struct DarkroomScreenView: View {
                     AppReviewPrompter.shared.recordCustomRecipeSavedAndMaybePrompt {
                         isExposing || showRecipeShareSheet || paywallContext != nil
                     }
+                },
+                onRequirePro: { ctx in
+                    paywallContext = ctx
                 }
             )
             .environmentObject(recipeStore)
+            .environmentObject(storeManager)
         }
         .sheet(isPresented: $showRecipeImportSheet) {
             RecipeImportSheet(initialPayload: nil) { imported in
@@ -896,6 +904,7 @@ struct DarkroomScreenView: View {
                     nextParams.addDarkroomBorder = keepBorder
                     params = nextParams
                     activeMemorySlot = nil
+                    activeToningCardId = nil
                     LaunchDiagnosticsLogger.shared.log(category: "Darkroom", "Switched darkroom preset to \(selected.code) (filter=\(filter.rawValue))")
                     showStatus(l10n.trf("已换卷重洗 · %@", selected.code))
                 },
@@ -3419,6 +3428,17 @@ struct DarkroomScreenView: View {
             dateStamp: dateFormatter.string(from: Date())
         )
         let negIdentity = sourceID.uuidString
+        let effectivePlaqueDescriptor: String = {
+            switch snapshotParams.effectiveMatStyle {
+            case .fullBleed:
+                return "none"
+            case .filmStrip:
+                return "strip:\(snapshotPlaque.stockCode)"
+            default:
+                let dateKey = snapshotPlaque.showFilmInfo ? snapshotPlaque.dateStamp : ""
+                return "info=\(snapshotPlaque.showFilmInfo)|sw=\(snapshotPlaque.showTonalSwatches)|br=\(snapshotPlaque.showBrandStamp)|n=\(snapshotPlaque.trimmedNote)|s=\(snapshotPlaque.stockCode)|f=\(snapshotPlaque.filterCode)|t=\(snapshotPlaque.toningCode)|d=\(dateKey)"
+            }
+        }()
         let currentSignature = PrintExportSignatureBuilder.build(
             negativeIdentity: negIdentity,
             stockId: snapshotStock.id,
@@ -3430,7 +3450,7 @@ struct DarkroomScreenView: View {
             useSpectralLUT: snapshotSpectral,
             paramsDescriptor: "\(snapshotParams)",
             cropDescriptor: "\(snapshotCrop)",
-            plaqueDescriptor: "\(snapshotPlaque)"
+            plaqueDescriptor: effectivePlaqueDescriptor
         )
 
         let cardTitle = snapshotStock.displayName
@@ -4179,16 +4199,21 @@ private struct PrintRoomScreenView: View {
             generateMiniGrayThumbIfNeeded()
         }
         .onChange(of: activeNegativeID) { _, next in
+            closeNoteEditorIfOpen()
             if pendingDeleteNegativeID != next {
                 pendingDeleteNegativeID = nil
             }
         }
         .onChange(of: negativeRevision) { _, _ in
+            closeNoteEditorIfOpen()
             if pendingDeleteNegativeID != activeNegativeID {
                 pendingDeleteNegativeID = nil
             }
             refreshOrientedSourceIfNeeded()
             generateMiniGrayThumbIfNeeded()
+        }
+        .onDisappear {
+            closeNoteEditorIfOpen()
         }
         .sheet(item: $shareImageItem) { item in
             PrintImageShareSheet(image: item.image)
@@ -4245,6 +4270,7 @@ private struct PrintRoomScreenView: View {
             Button {
                 HapticEngine.shared.keyClick()
                 SoundEngine.shared.playFilterClick()
+                closeNoteEditorIfOpen()
                 onBackToCamera()
             } label: {
                 HStack(spacing: 3) {
@@ -5301,9 +5327,7 @@ private struct PrintRoomScreenView: View {
                 params.matStyle = style
                 params.addDarkroomBorder = (style != .fullBleed)
                 opticalPrefs.printMatStyle = style
-                if !style.supportsExhibitionPlaque {
-                    closeNoteEditorIfOpen()
-                }
+                closeNoteEditorIfOpen()
             }
         } label: {
             VStack(spacing: 5) {
@@ -5379,6 +5403,7 @@ private struct PrintRoomScreenView: View {
             Button {
                 HapticEngine.shared.switchSnap()
                 SoundEngine.shared.playSwitchSnap()
+                closeNoteEditorIfOpen()
                 onBackToDarkroom()
             } label: {
                 HStack(spacing: 6) {
@@ -5680,9 +5705,7 @@ private struct PrintRoomScreenView: View {
                             params.matStyle = style
                             params.addDarkroomBorder = (style != .fullBleed)
                             opticalPrefs.printMatStyle = style
-                            if !style.supportsExhibitionPlaque {
-                                closeNoteEditorIfOpen()
-                            }
+                            closeNoteEditorIfOpen()
                         }
                     } label: {
                         VStack(spacing: 5) {
@@ -6060,7 +6083,12 @@ private struct PrintRoomScreenView: View {
                 ZStack(alignment: .topTrailing) {
                     specToggleChip(label: l10n.tr("Ag47 落款"), isOn: showBrandStamp && activeMat.supportsExhibitionPlaque) {
                         let wasMatted = ensureMattedForPlaque()
-                        showBrandStamp = wasMatted ? !showBrandStamp : true
+                        let next = wasMatted ? !showBrandStamp : true
+                        if !next && !storeManager.canHideBrandStamp {
+                            onRequirePro(.brandStamp)
+                            return
+                        }
+                        showBrandStamp = next
                     }
                     if !storeManager.canHideBrandStamp {
                         Ag47ProMicroBadge(compact: true)
@@ -6072,6 +6100,11 @@ private struct PrintRoomScreenView: View {
                 ZStack(alignment: .topTrailing) {
                     specToggleChip(label: l10n.tr("个人署名"), isOn: showArtistNote && activeMat.supportsExhibitionPlaque) {
                         let wasMatted = ensureMattedForPlaque()
+                        let wantsOpen = (!wasMatted || !showArtistNote || artistNote.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                        if wantsOpen && !storeManager.canHideBrandStamp {
+                            onRequirePro(.brandStamp)
+                            return
+                        }
                         withAnimation(PlataMotion.resolve(PlataMotion.stateSwap, reduceMotion: reduceMotion)) {
                             if !wasMatted || !showArtistNote {
                                 showArtistNote = true

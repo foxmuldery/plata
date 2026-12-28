@@ -423,6 +423,18 @@ struct CameraScreenView: View {
                     camera.configureQuickSnapCapture()
                 }
             }
+            .onChange(of: isCameraFrontmost) { _, frontmost in
+                guard frontmost else { return }
+                if let cachedID = latestNegativeID, negativeVault.latestNegative?.id != cachedID {
+                    latestThumb = nil
+                    latestNegativeID = nil
+                    latestMiniThumb = nil
+                    restoredThumbnailID = nil
+                } else if latestThumb == nil && negativeVault.latestNegative == nil {
+                    latestMiniThumb = nil
+                    restoredThumbnailID = nil
+                }
+            }
             .task(id: recentThumbnailID) {
                 await restoreRecentThumbnail()
             }
@@ -2461,6 +2473,12 @@ struct CameraScreenView: View {
     private func openLatestEditor(printRoom: Bool) {
         cancelSelfTimer(silent: true)
         cancelEditorLoad()
+        if let cachedID = latestNegativeID, negativeVault.latestNegative?.id != cachedID {
+            latestThumb = nil
+            latestNegativeID = nil
+            latestMiniThumb = nil
+            restoredThumbnailID = nil
+        }
         let stock = recipeStore.selectedStock, filter = activeFilter, format = effectiveFormat
         guard latestThumb == nil, let target = negativeVault.latestNegative else {
             presentEditor(image: latestThumb ?? resolvedFallbackImage(), stock: stock, filter: filter,
@@ -2494,7 +2512,7 @@ struct CameraScreenView: View {
     }
 
     private var recentThumbnailID: String? {
-        guard isCameraFrontmost, previewSequence == 0 else { return nil }
+        guard isCameraFrontmost, latestThumb == nil else { return nil }
         return negativeVault.latestNegative?.id
     }
 

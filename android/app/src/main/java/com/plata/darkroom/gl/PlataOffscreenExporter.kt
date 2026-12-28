@@ -237,6 +237,35 @@ object PlataOffscreenExporter {
         }
     }
 
+    /** Renders a fast <=640px developed monochrome preview (without mount/overlays) for standalone Recipe Cards. */
+    internal fun renderDevelopedPreviewBitmap(
+        context: Context,
+        sourceBitmap: Bitmap,
+        params: DarkroomParams,
+        maxLongEdge: Int = 640
+    ): Bitmap? {
+        if (sourceBitmap.isRecycled) return null
+        val srcW = sourceBitmap.width.coerceAtLeast(1)
+        val srcH = sourceBitmap.height.coerceAtLeast(1)
+        val scale = (maxLongEdge.toFloat() / maxOf(srcW, srcH).toFloat()).coerceAtMost(1f)
+        val renderW = snap16((srcW * scale).roundToInt().coerceAtLeast(64))
+        val renderH = snap16((srcH * scale).roundToInt().coerceAtLeast(64))
+        val previewParams = params.copy(
+            showOriginal = false,
+            showHighlightZebra = false,
+            showZoneMap = false,
+            showDodgeBurnMask = false,
+            dodgeBurnPrimitives = emptyList(),
+            matStyle = PrintMatStyle.FULL_BLEED,
+            paperBorder = false,
+            straightenDegrees = 0f,
+            exportGrainScaleBoost = 1.0f
+        )
+        return runCatching {
+            renderOffscreenGLES30(context, sourceBitmap, previewParams, renderW, renderH)
+        }.getOrNull()
+    }
+
     internal fun renderAndExportPrint(
         context: Context,
         sourceBitmap: Bitmap,
@@ -760,6 +789,17 @@ object PlataOffscreenExporter {
                     tone = tone,
                     plaque = plaque
                 )
+            } else if (matStyle == PrintMatStyle.INSTANT_PLATE) {
+                drawInstantBottomPanelPlaque(
+                    canvas = canvas,
+                    leftX = offsetX.toFloat(),
+                    rightX = (offsetX + image.width).toFloat(),
+                    photoBottomY = (offsetY + image.height).toFloat(),
+                    bottomPad = bottomPad.toFloat(),
+                    shortEdge = shortEdge,
+                    tone = tone,
+                    plaque = plaque
+                )
             } else {
                 drawContemporaryExhibitionPlaque(
                     canvas = canvas,
@@ -770,7 +810,7 @@ object PlataOffscreenExporter {
                     shortEdge = shortEdge,
                     tone = tone,
                     isDarkMount = matStyle.isDarkMount,
-                    isInstantPlate = (matStyle == PrintMatStyle.INSTANT_PLATE),
+                    isInstantPlate = false,
                     plaque = plaque
                 )
             }
@@ -869,6 +909,132 @@ object PlataOffscreenExporter {
         canvas.drawRect(offsetX - 0.6f, offsetY - 0.6f, offsetX + image.width + 0.6f, offsetY + image.height + 0.6f, gatePaint)
         canvas.drawBitmap(image, offsetX.toFloat(), offsetY.toFloat(), null)
         return strip
+    }
+
+    /**
+     * Editorial bottom white signature panel for Landscape/Square Instant Plate (横图/方图 -> 底下白),
+     * matching Print Room preview 1:1 with a 2-line centered artist note above the bottom footer.
+     */
+    private fun drawInstantBottomPanelPlaque(
+        canvas: Canvas,
+        leftX: Float,
+        rightX: Float,
+        photoBottomY: Float,
+        bottomPad: Float,
+        shortEdge: Float,
+        tone: PaperTone,
+        plaque: ExhibitionPlaqueSpec
+    ) {
+        val inkPrimary = Color.argb(235, 28, 28, 31)
+        val inkSecondary = Color.argb(224, 98, 98, 104)
+        val crimsonDot = Color.rgb(200, 35, 44)
+
+        val availableW = (rightX - leftX).coerceAtLeast(40f)
+        val titleSize = maxOf(14f, (shortEdge * 0.018f).roundToInt().toFloat())
+        val metaSize = maxOf(11.5f, (shortEdge * 0.0135f).roundToInt().toFloat())
+        val noteSize = maxOf(16f, (shortEdge * 0.022f).roundToInt().toFloat())
+        val brandSize = maxOf(25f, (shortEdge * 0.037f).roundToInt().toFloat())
+        val showDate = plaque.showFilmInfo && plaque.dateStamp.isNotBlank()
+        val note = plaque.trimmedNote
+        val sh = maxOf(11f, (shortEdge * 0.014f).roundToInt().toFloat())
+        val bottomMargin = maxOf(20f, shortEdge * 0.062f)
+
+        var footerTextH = 0f
+        if (plaque.showFilmInfo) footerTextH += titleSize * 1.18f
+        if (showDate || plaque.showTonalSwatches) footerTextH += maxOf(metaSize, sh) * 1.25f
+        val footerH = maxOf(footerTextH, if (plaque.showBrandStamp) brandSize else 0f)
+        val footerTop = photoBottomY + maxOf(bottomPad * 0.24f, bottomPad - bottomMargin - footerH)
+
+        if (note.isNotEmpty()) {
+            val notePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = inkPrimary
+                textSize = noteSize
+                typeface = android.graphics.Typeface.create(android.graphics.Typeface.SERIF, android.graphics.Typeface.ITALIC)
+            }
+            val layout = StaticLayout.Builder
+                .obtain("“$note”", 0, note.length + 2, notePaint, availableW.roundToInt().coerceAtLeast(40))
+                .setAlignment(Layout.Alignment.ALIGN_NORMAL)
+                .setMaxLines(2)
+                .setEllipsize(TextUtils.TruncateAt.END)
+                .setIncludePad(false)
+                .build()
+            val topBound = photoBottomY + maxOf(16f, shortEdge * 0.03f)
+            val bottomBound = footerTop - maxOf(12f, shortEdge * 0.018f)
+            val centeredTop = (topBound + bottomBound - layout.height) * 0.5f
+            val drawTop = centeredTop.coerceAtLeast(topBound)
+            canvas.save()
+            canvas.translate(leftX, drawTop)
+            layout.draw(canvas)
+            canvas.restore()
+        }
+
+        var cursorY = footerTop + titleSize
+        var lastBaselineY = footerTop + maxOf(24f, (shortEdge * 0.036f).roundToInt().toFloat())
+        if (plaque.showFilmInfo) {
+            val filterPart = if (plaque.filterCode == "OFF") "" else " · ${plaque.filterCode}"
+            val headline = "${plaque.stockCode}$filterPart · ${plaque.toningCode}"
+            val headPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = inkPrimary
+                textSize = titleSize
+                typeface = android.graphics.Typeface.create(android.graphics.Typeface.MONOSPACE, android.graphics.Typeface.BOLD)
+                letterSpacing = 0.08f
+            }
+            canvas.drawText(headline, leftX, cursorY, headPaint)
+            lastBaselineY = cursorY
+            cursorY += titleSize * 1.18f
+        }
+
+        if (showDate || plaque.showTonalSwatches) {
+            lastBaselineY = cursorY
+            var xCursor = leftX
+            val rowTop = cursorY - metaSize * 0.85f
+            if (showDate) {
+                val datePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = inkSecondary
+                    textSize = metaSize
+                    typeface = android.graphics.Typeface.MONOSPACE
+                    letterSpacing = 0.05f
+                }
+                canvas.drawText(plaque.dateStamp, xCursor, cursorY, datePaint)
+                xCursor += datePaint.measureText(plaque.dateStamp) + maxOf(12f, shortEdge * 0.016f)
+            }
+            if (plaque.showTonalSwatches) {
+                val swatches = ExhibitionPlaqueSpec.swatchColors(tone, plaque.stockCode)
+                val sw = maxOf(15f, (shortEdge * 0.020f).roundToInt().toFloat())
+                val gap = maxOf(1.5f, (shortEdge * 0.0022f).roundToInt().toFloat())
+                val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+                val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    style = Paint.Style.STROKE
+                    color = Color.argb(42, 28, 28, 31)
+                    strokeWidth = maxOf(0.8f, shortEdge * 0.0007f)
+                }
+                swatches.forEachIndexed { idx, c ->
+                    val rx = xCursor + idx * (sw + gap)
+                    fillPaint.color = c
+                    canvas.drawRect(rx, rowTop, rx + sw, rowTop + sh, fillPaint)
+                    canvas.drawRect(rx, rowTop, rx + sw, rowTop + sh, strokePaint)
+                }
+            }
+        }
+
+        if (plaque.showBrandStamp) {
+            val brandText = "Ag47"
+            val brandPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = inkPrimary
+                textSize = brandSize
+                typeface = android.graphics.Typeface.create(android.graphics.Typeface.SANS_SERIF, android.graphics.Typeface.BOLD)
+                letterSpacing = -0.028f
+            }
+            val textW = brandPaint.measureText(brandText)
+            val textX = rightX - textW
+            val baselineY = maxOf(footerTop + brandSize, lastBaselineY)
+            canvas.drawText(brandText, textX, baselineY, brandPaint)
+
+            val dotR = maxOf(4.8f, brandSize * 0.16f)
+            val dotCx = textX - dotR - maxOf(6f, brandSize * 0.22f)
+            val dotCy = baselineY - brandSize * 0.36f
+            canvas.drawCircle(dotCx, dotCy, dotR, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = crimsonDot; style = Paint.Style.FILL })
+        }
     }
 
     /** Contemporary gallery plaque: ZERO HI/SH/GR/GN darkroom recipe params; Film + 7-step swatches paired on left, crimson ● Ag47 on right. */
