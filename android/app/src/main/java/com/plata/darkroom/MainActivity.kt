@@ -717,7 +717,7 @@ private fun PlataAppRoot(
     }
 
     fun stepNegative(delta: Int) {
-        if (isExposing || isPreparingShare) return
+        if (isExposing || isPreparingShare || isImportingNegative) return
         val files = negativeFiles
         val request = negativeBrowseRequests.request(activeNegativeIndex, delta, files, selection)
         if (request == null) {
@@ -3303,7 +3303,7 @@ private fun PlataAppRoot(
                         postBanner(PlataL10n.tr("已复位构图", appLanguage))
                     },
                     onPickFromGallery = {
-                        if (isExposing || isPreparingShare) return@DarkroomScreen
+                        if (isExposing || isPreparingShare || isBusyLoadingNegative) return@DarkroomScreen
                         galleryPickerLauncher.launch(
                             PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
                         )
@@ -3779,7 +3779,7 @@ private fun PlataAppRoot(
                     onToggleStarNegative = { toggleCurrentNegativeStar() },
                     onDeleteCurrentNegative = { expectedPath -> deleteCurrentNegative(expectedPath) },
                     onPickFromGallery = {
-                        if (isExposing || isPreparingShare) return@PrintRoomScreen
+                        if (isExposing || isPreparingShare || isBusyLoadingNegative) return@PrintRoomScreen
                         galleryPickerLauncher.launch(
                             PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
                         )

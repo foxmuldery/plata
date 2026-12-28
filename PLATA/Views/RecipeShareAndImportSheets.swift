@@ -27,8 +27,9 @@ struct RecipeShareSheet: View {
     @State private var toastMessage: String?
     @State private var toastTask: Task<Void, Never>? = nil
     @State private var shareItem: ShareableImage?
-    @State private var writingCard: (signature: String, image: UIImage)?
-    @State private var renderingExportSignature: String?
+    @State private var writingCard: (token: UInt64, signature: String, image: UIImage)?
+    @State private var renderingExport: (token: UInt64, signature: String)? = nil
+    @State private var exportSequence: UInt64 = 0
     @State private var exportTask: Task<Void, Never>? = nil
     @State private var cardExportCache = PrintExportIdempotencyCache<UIImage>()
 
@@ -146,7 +147,7 @@ struct RecipeShareSheet: View {
                             .background(SculptedKeyBackground(cornerRadius: 10))
                         }
                         .buttonStyle(MachinedButtonStyle())
-                        .disabled(writingCard != nil || renderingExportSignature != nil)
+                        .disabled(writingCard != nil || renderingExport != nil)
 
                         Button {
                             let code = RecipeShareCodec.encodeR2BatchCode(currentPayload)
@@ -185,7 +186,7 @@ struct RecipeShareSheet: View {
                     }
                     .buttonStyle(.plain)
                     .disabled(
-                        renderingExportSignature != nil
+                        renderingExport != nil
                             || (writingCard != nil && writingCard?.signature != currentCardSignature)
                     )
 
@@ -211,10 +212,10 @@ struct RecipeShareSheet: View {
             }
             .task(id: currentCardSignature) {
                 let signature = currentCardSignature
-                if let activeSig = renderingExportSignature, activeSig != signature {
+                if let active = renderingExport, active.signature != signature {
                     exportTask?.cancel()
                     exportTask = nil
-                    renderingExportSignature = nil
+                    renderingExport = nil
                 }
                 toastTask?.cancel()
                 toastMessage = nil
@@ -225,6 +226,7 @@ struct RecipeShareSheet: View {
                 toastTask = nil
                 exportTask?.cancel()
                 exportTask = nil
+                renderingExport = nil
             }
             .sheet(item: $shareItem) { item in
                 ActivityShareController(items: [item.image])
@@ -279,31 +281,33 @@ struct RecipeShareSheet: View {
             shareItem = ShareableImage(image: cached)
             return
         }
-        guard renderingExportSignature == nil else { return }
+        guard renderingExport == nil else { return }
 
         let payload = currentPayload
         let thumb = previewPrint
         let meta = PrintExportMetadata(stockCode: payload.displayTitle, filterCode: activeFilter.rawValue,
                                        toningCode: params.toning.rawValue, preset: .social1440)
-        renderingExportSignature = sig
+        exportSequence &+= 1
+        let token = exportSequence
+        renderingExport = (token, sig)
         exportTask?.cancel()
         exportTask = Task { @MainActor in
             defer {
-                if renderingExportSignature == sig {
-                    renderingExportSignature = nil
+                if renderingExport?.token == token {
+                    renderingExport = nil
                     exportTask = nil
                 }
-                if writingCard?.signature == sig { writingCard = nil }
+                if writingCard?.token == token { writingCard = nil }
             }
 
             let card = await Task.detached(priority: .userInitiated) {
                 DarkroomRecipeCardRenderer.renderCard(payload: payload, previewPrint: thumb)
             }.value
-            guard !Task.isCancelled, renderingExportSignature == sig, currentCardSignature == sig else { return }
+            guard !Task.isCancelled, renderingExport?.token == token, currentCardSignature == sig else { return }
 
-            renderingExportSignature = nil
+            renderingExport = nil
             exportTask = nil
-            writingCard = (sig, card)
+            writingCard = (token, sig, card)
             if sharing { shareItem = ShareableImage(image: card) }
             do {
                 try await MonochromeEngine.shared.saveToPhotoLibrary(card, metadata: meta)
