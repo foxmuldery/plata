@@ -2,6 +2,20 @@
 
 > 记录 Ag47（iOS / Android / 官网）已合入主干（`main`）及正式发版的核心功能与稳定性修复。
 
+## [iOS 1.0.4 (Build 77) · Android v2.9.54 (Build 97) 文案与口径 P0 修正重提] - 2026-12-28（`927c04b` · Tag `android-v2.9.54-b97` · 官方单轨 OTA + 官网 + App Store 重提）
+
+### 统一全端 `Ag47-R2` 无二维码光学条配方卡文案、清除日语文案中文汉字泄漏，并精准化双端 RAW / 8-bit JPEG / 离线与价格边界
+
+- **应用内 UI 与 19 语种同步（`927c04b`）**
+  - [DarkroomPaywallSheet.swift](file:///Users/tusun/Downloads/plata/PLATA/Views/DarkroomPaywallSheet.swift) / [RecipeShareAndImportSheets.swift](file:///Users/tusun/Downloads/plata/PLATA/Views/RecipeShareAndImportSheets.swift) / [Ag47PaywallSheet.kt](file:///Users/tusun/Downloads/plata/android/app/src/main/java/com/plata/darkroom/ui/components/Ag47PaywallSheet.kt) / [RecipeShareAndImportSheets.kt](file:///Users/tusun/Downloads/plata/android/app/src/main/java/com/plata/darkroom/ui/catalog/RecipeShareAndImportSheets.kt) / [MainActivity.kt](file:///Users/tusun/Downloads/plata/android/app/src/main/java/com/plata/darkroom/MainActivity.kt)：将付费墙、导出双图说明与相册导入提示中过时的“二维码 / QR / 可扫码”统一改为 `Ag47-R2` 无二维码光学条配方卡（兼容旧版 QR 导入），并将 iOS 图标 `qrcode` 换为 `barcode`、Android 徽章 `QR` 换为 `R2`；双端 `plata_l10n_9lang.json` 同步写入 8 条原生 19 语种词条（iOS `1000` / Android `1004` 键）。
+- **官网 19 语种与暗房笔记口径修正（`927c04b`，Worker `038f9106-d37f-4769-909e-889bc7bd897f`）**
+  - 修复 `website/locales/ja.json` 中 `4濾鏡` / `7濾鏡` / `試印` 中文泄漏（全站 19 语种零泄漏自动断言通过）。
+  - 官网与支持页明确区分：**App Store 标准买断 `$14.99 / ¥2,200 / ¥68`** vs **Android 直装早鸟 `$9.99`**（不改价）；明确 **iOS `CIRAWFilter` 线性 RAW** vs **Android JPEG 工作图（旗舰 `FORCE_RAW` 另存 DNG）** 及 **8-bit JPEG 成片导出**（无 16-bit TIFF / HEIC）；将“100% 离线”收敛为“成像、暗房与导出 100% 离线，照片永不上传”。
+- **验证门禁与线上产物（Google Play `alpha` 保持今日 `v2.9.53 b96`，待下个 3 天合批窗口合入 `b97`）**
+  - 预发测试：iOS `PLATATests` **`123/123 PASS`**（`0` 失败）、Android 三风味 **`519/519 PASS`**（`173/173/173`）、`scripts/test_delivery.py` **`7/7 PASS`**、`build_l10n_bundle` 双端校验通过。
+  - **Android 官方单轨 `pro` OTA `v2.9.54 (Build 97)`**（Tag `android-v2.9.54-b97`，GitHub `Latest`，耗时 `10m17s`）：`Ag47-Android-v2.9.54-Build97.apk`（`16,561,937 B`，SHA-256 `056cc86e8f1eac5d9ce6ad077adb93d6ed6a6dd7720c31e67400c9c4d92ba2ca`，Manifest `83cb0ddd9e9b6aceecd52128dd809401f506e6f4880a027e2dd7c128d548f62b` / Sig `be4245a3201fafb35d307028c7cd2e1bbb6f1d0c239b2e88445c3fb9b1cddee0` 三源一致，ECDSA P-256 `Verified OK`，19 语种，10 档 `.agdelta`，`b96→b97` = `5,149,218 B`，TOS `HEAD 200` / `Range 206`；Fail-Closed TOS/CF 均 `HTTP 404`）。
+  - **iOS App Store `1.0.4 (Build 77)`**（已撤回旧 `Build 76` 提审单 `6e223123...` 后重提）：`Ag47.ipa`（`10,286,793 B`，SHA-256 `418837f3e543792404cbcd42844cf9e71addd464a080584bfa82c15314df1cf2`），Build ID `f52dfac1-a9cf-4e9e-886d-2f8f12bc9229`（`VALID`），Version ID `4a037699-6043-4b42-a119-c2e295a903ef`，新提审单 `9534a69c-bd00-40dd-86e0-d0f1462433b9`（`WAITING_FOR_REVIEW`，`19/19` 语种描述均含 `Ag47-R2` 与准确边界说明，`missing_R2=[]`）。
+
 ## [iOS 1.0.4 (Build 76) · Android v2.9.53 (Build 96) 双端全量发版] - 2026-12-28（`90e6e7b` · Tag `android-v2.9.53-b96` · 官方单轨 OTA + 官网 + Google Play `alpha` + App Store 审核）
 
 ### 新增横屏三档模式与重力旋转正向出片、印相室自动画幅匹配与独立创作者签名开关，并完成 26 项双端交叉审计及 Codex 盲审稳定性加固
