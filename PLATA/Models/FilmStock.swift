@@ -607,7 +607,7 @@ enum PrintExportPreset: String, CaseIterable, Identifiable, Codable, Sendable {
         switch self {
         case .social1440:  return 1920 // 3:4 -> 1440x1920 exact 16px MCU match for Xiaohongshu / IG / Threads
         case .moments2K:   return 2560 // WeChat Moments 2K HD threshold
-        case .archiveFull: return 2400 // Full-fidelity darkroom print master
+        case .archiveFull: return 4096 // Full-fidelity darkroom print master
         }
     }
 
@@ -1797,7 +1797,12 @@ final class OpticalPreferences: ObservableObject {
 
     @Published var printArtistNote: String {
         didSet {
-            UserDefaults.standard.set(printArtistNote, forKey: printArtistNoteKey)
+            let capped = String(printArtistNote.prefix(42))
+            if printArtistNote != capped {
+                printArtistNote = capped
+                return
+            }
+            UserDefaults.standard.set(capped, forKey: printArtistNoteKey)
         }
     }
 
@@ -1927,7 +1932,7 @@ final class OpticalPreferences: ObservableObject {
         } else {
             self.printShowBrandStamp = UserDefaults.standard.bool(forKey: printShowBrandStampKey)
         }
-        let savedArtistNote = UserDefaults.standard.string(forKey: printArtistNoteKey) ?? ""
+        let savedArtistNote = String((UserDefaults.standard.string(forKey: printArtistNoteKey) ?? "").prefix(42))
         self.printArtistNote = savedArtistNote
         if UserDefaults.standard.object(forKey: printShowArtistNoteKey) == nil {
             self.printShowArtistNote = !savedArtistNote.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty

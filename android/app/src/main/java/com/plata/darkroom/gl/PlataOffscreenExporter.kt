@@ -7,6 +7,10 @@ import android.graphics.Color
 import android.graphics.ColorSpace
 import android.graphics.Paint
 import android.graphics.Path
+import android.text.Layout
+import android.text.StaticLayout
+import android.text.TextPaint
+import android.text.TextUtils
 import android.net.Uri
 import android.opengl.EGL14
 import android.opengl.EGLConfig
@@ -971,12 +975,14 @@ object PlataOffscreenExporter {
         }
 
         if (note.isNotEmpty()) {
-            val notePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            val notePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
                 color = inkPrimary
                 textSize = noteSize
                 typeface = android.graphics.Typeface.create(android.graphics.Typeface.SERIF, android.graphics.Typeface.ITALIC)
             }
-            canvas.drawText("“$note”", leftX, cursorY, notePaint)
+            val maxNoteW = ((rightX - leftX) * if (plaque.showBrandStamp) 0.72f else 0.98f).coerceAtLeast(40f)
+            val ellipsized = TextUtils.ellipsize("“$note”", notePaint, maxNoteW, TextUtils.TruncateAt.END).toString()
+            canvas.drawText(ellipsized, leftX, cursorY, notePaint)
             lastBaselineY = cursorY
         }
 
@@ -1079,20 +1085,37 @@ object PlataOffscreenExporter {
             cursorY = topY + sh + maxOf(18f, shortEdge * 0.03f)
         }
 
+        val brandSize = maxOf(25f, (shortEdge * 0.039f).roundToInt().toFloat())
+        val brandBaselineY = photoBottomY - maxOf(10f, shortEdge * 0.014f)
         val note = plaque.trimmedNote
         if (note.isNotEmpty()) {
-            val notePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            val notePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
                 color = inkPrimary
                 textSize = noteSize
                 typeface = android.graphics.Typeface.create(android.graphics.Typeface.SERIF, android.graphics.Typeface.ITALIC)
-                textAlign = Paint.Align.RIGHT
             }
-            val midY = maxOf(cursorY + shortEdge * 0.04f, (photoTopY + photoBottomY) * 0.5f)
-            canvas.drawText("“$note”", rightX, midY, notePaint)
+            val layout = StaticLayout.Builder
+                .obtain("“$note”", 0, note.length + 2, notePaint, textMaxW.roundToInt().coerceAtLeast(40))
+                .setAlignment(Layout.Alignment.ALIGN_OPPOSITE)
+                .setMaxLines(3)
+                .setEllipsize(TextUtils.TruncateAt.END)
+                .setIncludePad(false)
+                .build()
+            val topBound = cursorY + shortEdge * 0.02f
+            val bottomBound = if (plaque.showBrandStamp) {
+                (brandBaselineY - brandSize - maxOf(14f, shortEdge * 0.02f))
+            } else {
+                (photoBottomY - maxOf(14f, shortEdge * 0.02f))
+            }
+            val centeredTop = (topBound + bottomBound - layout.height) * 0.5f
+            val drawTop = centeredTop.coerceAtLeast(topBound)
+            canvas.save()
+            canvas.translate(textX, drawTop)
+            layout.draw(canvas)
+            canvas.restore()
         }
 
         if (plaque.showBrandStamp) {
-            val brandSize = maxOf(25f, (shortEdge * 0.039f).roundToInt().toFloat())
             val brandText = "Ag47"
             val brandPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 color = inkPrimary
@@ -1102,12 +1125,11 @@ object PlataOffscreenExporter {
             }
             val textW = brandPaint.measureText(brandText)
             val bx = rightX - textW
-            val baselineY = photoBottomY - maxOf(10f, shortEdge * 0.014f)
-            canvas.drawText(brandText, bx, baselineY, brandPaint)
+            canvas.drawText(brandText, bx, brandBaselineY, brandPaint)
 
             val dotR = maxOf(4.8f, brandSize * 0.16f)
             val dotCx = bx - dotR - maxOf(6f, brandSize * 0.22f)
-            val dotCy = baselineY - brandSize * 0.36f
+            val dotCy = brandBaselineY - brandSize * 0.36f
             canvas.drawCircle(dotCx, dotCy, dotR, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = crimsonDot; style = Paint.Style.FILL })
         }
     }

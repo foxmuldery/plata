@@ -174,9 +174,23 @@ internal fun PrintRoomScreen(
     var isSpecAccordionOpen by remember { mutableStateOf(false) }
     var showNoteEditor by remember { mutableStateOf(false) }
     var isAdjustingCrop by remember { mutableStateOf(false) }
+    fun closeNoteEditorIfOpen() {
+        if (!showNoteEditor) return
+        showNoteEditor = false
+        if (artistNote.trim().isEmpty()) {
+            onToggleArtistNote(false)
+        }
+    }
+    fun applyTransformWithClampedPan(next: PrintCropTransform) {
+        val nextRatio = next.resolvedRatio(params.aspectRatio).coerceIn(0.45f, 2.2f)
+        val baseAspect = currentNegative?.let { it.width.toFloat() / it.height.coerceAtLeast(1).toFloat() } ?: nextRatio
+        val orientedAspect = if (next.normalizedQuarterTurns % 2 == 1) (1f / baseAspect.coerceAtLeast(0.01f)) else baseAspect
+        val (cx, cy) = next.clampedPan(orientedAspect, nextRatio)
+        onCropTransformChange(next.copy(cropPanX = cx, cropPanY = cy))
+    }
     BackHandler {
         when {
-            showNoteEditor -> showNoteEditor = false
+            showNoteEditor -> closeNoteEditorIfOpen()
             isSpecAccordionOpen -> isSpecAccordionOpen = false
             preferBackToDarkroom -> onBackToDarkroom()
             else -> onBackToCamera()
@@ -266,17 +280,20 @@ internal fun PrintRoomScreen(
             !activeMat.supportsExhibitionPlaque -> tr("无展签")
             showFilmInfo || showTonalSwatches -> tr("胶卷色卡")
             showBrandStamp -> "Ag47"
+            displayedArtistNote.trim().isNotEmpty() -> tr("个人署名")
             else -> tr("展签关")
         }
         val dualPart = if (dualCardExportEnabled) " · ${tr("配方卡")}" else ""
         "$plaquePart · ${tr(exportPreset.labelZh)}$dualPart"
     }
 
-    fun ensureMattedForPlaque() {
+    fun ensureMattedForPlaque(): Boolean {
+        val wasMatted = activeMat.supportsExhibitionPlaque
         audio.playFilterClick()
-        if (!activeMat.supportsExhibitionPlaque) {
+        if (!wasMatted) {
             onSelectMatStyle(PrintMatStyle.MUSEUM_MAT)
         }
+        return wasMatted
     }
 
     val latestCrop by rememberUpdatedState(cropTransform)
@@ -413,10 +430,11 @@ internal fun PrintRoomScreen(
                                     } else {
                                         cur.cropZoom
                                     }
+                                    val (curClampedX, curClampedY) = cur.clampedPan(srcAspect, resolvedRatio)
                                     val candidate = cur.copy(
                                         cropZoom = nextZoom,
-                                        cropPanX = cur.cropPanX + pan.x / boxW,
-                                        cropPanY = cur.cropPanY + pan.y / boxH
+                                        cropPanX = curClampedX + pan.x / boxW,
+                                        cropPanY = curClampedY + pan.y / boxH
                                     )
                                     val (clampedX, clampedY) = candidate.clampedPan(srcAspect, resolvedRatio)
                                     latestOnCrop(candidate.copy(cropPanX = clampedX, cropPanY = clampedY))
@@ -1498,6 +1516,7 @@ internal fun PrintRoomScreen(
                             .clickable {
                                 if (activeTab != tab) {
                                     audio.playFilterClick()
+                                    closeNoteEditorIfOpen()
                                     activeTab = tab
                                 }
                             }
@@ -1600,7 +1619,7 @@ internal fun PrintRoomScreen(
                                         .clickable {
                                             audio.playSwitchSnap()
                                             onSelectMatStyle(style)
-                                            if (!style.supportsExhibitionPlaque) showNoteEditor = false
+                                            if (!style.supportsExhibitionPlaque) closeNoteEditorIfOpen()
                                         },
                                     horizontalAlignment = Alignment.CenterHorizontally,
                                     verticalArrangement = Arrangement.spacedBy(5.dp)
@@ -1630,7 +1649,7 @@ internal fun PrintRoomScreen(
                                         .clickable {
                                             audio.playSwitchSnap()
                                             onSelectMatStyle(style)
-                                            if (!style.supportsExhibitionPlaque) showNoteEditor = false
+                                            if (!style.supportsExhibitionPlaque) closeNoteEditorIfOpen()
                                         },
                                     horizontalAlignment = Alignment.CenterHorizontally,
                                     verticalArrangement = Arrangement.spacedBy(5.dp)
@@ -1657,7 +1676,7 @@ internal fun PrintRoomScreen(
                                     .clickable {
                                         audio.playFilterClick()
                                         isSpecAccordionOpen = !isSpecAccordionOpen
-                                        if (!isSpecAccordionOpen) showNoteEditor = false
+                                        if (!isSpecAccordionOpen) closeNoteEditorIfOpen()
                                     },
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.spacedBy(5.dp)
@@ -1720,7 +1739,7 @@ internal fun PrintRoomScreen(
                                 modifier = Modifier.clickable {
                                     audio.playSwitchSnap()
                                     onSelectMatStyle(style)
-                                    if (!style.supportsExhibitionPlaque) showNoteEditor = false
+                                    if (!style.supportsExhibitionPlaque) closeNoteEditorIfOpen()
                                 }
                             ) {
                                 Box {
@@ -1774,15 +1793,15 @@ internal fun PrintRoomScreen(
                     ) {
                         CropKey(label = "↺ -90°", active = false, dimmed = false, well = workbenchWell, hairline = warmHairline, ivory = warmIvory, muted = engravedMuted, modifier = Modifier.weight(1f)) {
                             audio.playSwitchSnap()
-                            onCropTransformChange(cropTransform.rotatedCounterClockwise())
+                            applyTransformWithClampedPan(cropTransform.rotatedCounterClockwise())
                         }
                         CropKey(label = "↻ +90°", active = false, dimmed = false, well = workbenchWell, hairline = warmHairline, ivory = warmIvory, muted = engravedMuted, modifier = Modifier.weight(1f)) {
                             audio.playSwitchSnap()
-                            onCropTransformChange(cropTransform.rotatedClockwise())
+                            applyTransformWithClampedPan(cropTransform.rotatedClockwise())
                         }
                         CropKey(label = "⇄ ${tr("镜像")}", active = cropTransform.isFlippedHorizontal, dimmed = false, well = workbenchWell, hairline = warmHairline, ivory = warmIvory, muted = engravedMuted, modifier = Modifier.weight(1f)) {
                             audio.playFilterClick()
-                            onCropTransformChange(cropTransform.copy(isFlippedHorizontal = !cropTransform.isFlippedHorizontal))
+                            applyTransformWithClampedPan(cropTransform.copy(isFlippedHorizontal = !cropTransform.isFlippedHorizontal))
                         }
                         CropKey(label = tr("复原"), active = false, dimmed = cropTransform.isIdentity, well = workbenchWell, hairline = warmHairline, ivory = warmIvory, muted = engravedMuted, modifier = Modifier.weight(1f)) {
                             if (!cropTransform.isIdentity) {
@@ -1902,7 +1921,7 @@ internal fun PrintRoomScreen(
                         .clickable {
                             audio.playFilterClick()
                             isSpecAccordionOpen = !isSpecAccordionOpen
-                            if (!isSpecAccordionOpen) showNoteEditor = false
+                            if (!isSpecAccordionOpen) closeNoteEditorIfOpen()
                         }
                         .padding(horizontal = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -1973,8 +1992,7 @@ internal fun PrintRoomScreen(
                                 fontWeight = FontWeight.SemiBold,
                                 modifier = Modifier.clickable {
                                     audio.playFilterClick()
-                                    showNoteEditor = false
-                                    if (artistNote.trim().isEmpty()) onToggleArtistNote(false)
+                                    closeNoteEditorIfOpen()
                                 }
                             )
                         }
@@ -1984,13 +2002,15 @@ internal fun PrintRoomScreen(
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         val filmSwatchOn = (showFilmInfo || showTonalSwatches) && activeMat.supportsExhibitionPlaque
                         SpecChip(tr("胶卷与色卡"), filmSwatchOn, workbenchWell, warmHairline, warmIvory, engravedMuted, Modifier.weight(1f)) {
-                            ensureMattedForPlaque()
-                            onToggleFilmAndSwatches()
+                            val wasMatted = ensureMattedForPlaque()
+                            val targetOn = if (wasMatted) !filmSwatchOn else true
+                            if ((showFilmInfo || showTonalSwatches) != targetOn) onToggleFilmAndSwatches()
                         }
                         Box(modifier = Modifier.weight(1f)) {
                             SpecChip(tr("Ag47 落款"), showBrandStamp && activeMat.supportsExhibitionPlaque, workbenchWell, warmHairline, warmIvory, engravedMuted, Modifier.fillMaxWidth()) {
-                                ensureMattedForPlaque()
-                                onToggleBrandStamp()
+                                val wasMatted = ensureMattedForPlaque()
+                                val targetOn = if (wasMatted) !showBrandStamp else true
+                                if (showBrandStamp != targetOn) onToggleBrandStamp()
                             }
                             if (!hasProAccess) {
                                 Ag47ProMicroBadge(
@@ -2003,13 +2023,15 @@ internal fun PrintRoomScreen(
                         }
                         Box(modifier = Modifier.weight(1f)) {
                             SpecChip(tr("个人署名"), showArtistNote && activeMat.supportsExhibitionPlaque, workbenchWell, warmHairline, warmIvory, engravedMuted, Modifier.fillMaxWidth()) {
-                                ensureMattedForPlaque()
-                                if (showArtistNote) {
-                                    onToggleArtistNote(false)
-                                    showNoteEditor = false
-                                } else {
+                                val wasMatted = ensureMattedForPlaque()
+                                if (!wasMatted || !showArtistNote) {
                                     onToggleArtistNote(true)
                                     showNoteEditor = true
+                                } else if (artistNote.trim().isEmpty()) {
+                                    showNoteEditor = true
+                                } else {
+                                    onToggleArtistNote(false)
+                                    showNoteEditor = false
                                 }
                             }
                             if (!hasProAccess) {

@@ -479,10 +479,10 @@ private fun PlataAppRoot(
             return Ag47PaywallContext.ProMount(PlataL10n.tr(activeMat.labelZh, appLanguage))
         }
         val hasCustomNote = showArtistNoteOnPrint && artistExhibitionNote.trim().isNotEmpty()
-        if (activeMat != PrintMatStyle.FULL_BLEED && (!showBrandOnPrint || hasCustomNote) && !recipeRepo.canHideBrandStamp(licenseSnapshot.isLicensed)) {
+        if (activeMat.supportsExhibitionPlaque && (!showBrandOnPrint || hasCustomNote) && !recipeRepo.canHideBrandStamp(licenseSnapshot.isLicensed)) {
             return Ag47PaywallContext.BrandStamp
         }
-        if (dualCardExportEnabled && !recipeRepo.canExportRecipeCard(licenseSnapshot.isLicensed)) {
+        if (dualCardExportEnabled && hasProAccess && !recipeRepo.canExportRecipeCard(licenseSnapshot.isLicensed)) {
             return Ag47PaywallContext.RecipeCard
         }
         if (!recipeRepo.canExportFromDarkroom(licenseSnapshot.isLicensed)) {
@@ -1588,6 +1588,9 @@ private fun PlataAppRoot(
                             currentNegative = bmp
                             activeNegativeIndex = files.indexOf(committed.file).coerceAtLeast(0)
                             displayedNegativeFile = committed.file
+                            printCropTransform = com.plata.darkroom.model.PrintCropTransform()
+                            exportResult = null
+                            printExportCache.invalidate()
                         }
                         if (blind != null) {
                             val saved = withContext(Dispatchers.IO) {
@@ -2846,7 +2849,7 @@ private fun PlataAppRoot(
                     params = params,
                     selectedParameter = selectedDarkroomParam,
                     exportPreset = exportPreset,
-                    dualCardExportEnabled = dualCardExportEnabled,
+                    dualCardExportEnabled = dualCardExportEnabled && hasProAccess,
                     memorySlots = memorySlots,
                     activeMemorySlot = activeMemorySlot,
                     isExposing = isExposing,
@@ -2917,10 +2920,15 @@ private fun PlataAppRoot(
                         postBanner(PlataL10n.trf("冲印预设 · %@ (%@px Q%@)", appLanguage, PlataL10n.tr(next.labelZh, appLanguage), next.longEdge, next.jpegQuality))
                     },
                     onToggleDualCardExport = {
-                        val next = !dualCardExportEnabled
-                        dualCardExportEnabled = next
-                        recipeRepo.setDualCardExportEnabled(next)
-                        postBanner(PlataL10n.tr(if (next) "双图流已开启 · 冲印将附带离线暗房配方卡" else "纯单图模式 · 仅导出零水印洁净成片", appLanguage))
+                        if (!hasProAccess) {
+                            audio.playFilterClick()
+                            paywallContext = Ag47PaywallContext.RecipeCard
+                        } else {
+                            val next = !dualCardExportEnabled
+                            dualCardExportEnabled = next
+                            recipeRepo.setDualCardExportEnabled(next)
+                            postBanner(PlataL10n.tr(if (next) "双图流已开启 · 冲印将附带离线暗房配方卡" else "纯单图模式 · 仅导出零水印洁净成片", appLanguage))
+                        }
                     },
                     onOpenRecipeShareSheet = {
                         if (!hasProAccess && !recipeRepo.canExportRecipeCard()) {
@@ -3337,6 +3345,7 @@ private fun PlataAppRoot(
                     val cleanParams = params.copy(
                         chemistryMode = com.plata.darkroom.model.DarkroomChemistryMode.STANDARD,
                         dodgeBurnPrimitives = emptyList(),
+                        showHighlightZebra = false,
                         showZoneMap = false,
                         showDodgeBurnMask = false,
                         zoom = 1.0f,
@@ -3379,8 +3388,9 @@ private fun PlataAppRoot(
                     val cached = printExportCache.reusableForShare(currentSignature) {
                         File(File(context.cacheDir, "prints"), it.fileName).length() > 0L
                     }
+                    val effectiveDualCard = dualCardExportEnabled && hasProAccess
                     val cardSignature = currentSignature + selectedRecipe.displayNameZh
-                    val retryCard = shouldSaveToGallery && dualCardExportEnabled && cached != null && savedRecipeCard != cardSignature &&
+                    val retryCard = shouldSaveToGallery && effectiveDualCard && cached != null && savedRecipeCard != cardSignature &&
                         (sharing || pendingRecipeCard == currentSignature) && resolveLockedPrintContext() == null
                     if (sharing && !retryCard) {
                         if (cached != null) {
@@ -3401,7 +3411,7 @@ private fun PlataAppRoot(
                     if (sharing) {
                         isPreparingShare = true
                     }
-                    val snapshotDualCard = dualCardExportEnabled && shouldSaveToGallery
+                    val snapshotDualCard = effectiveDualCard && shouldSaveToGallery
                     val snapshotPreset = effectivePreset
                     val snapshotRecipe = selectedRecipe
                     val snapshotNegativeFile = displayedNegativeFile
@@ -3524,7 +3534,7 @@ private fun PlataAppRoot(
                     params = params,
                     exportPreset = exportPreset,
                     cropTransform = printCropTransform,
-                    dualCardExportEnabled = dualCardExportEnabled,
+                    dualCardExportEnabled = dualCardExportEnabled && hasProAccess,
                     showFilmInfo = showFilmInfoOnPrint,
                     showTonalSwatches = showSwatchesOnPrint,
                     showBrandStamp = showBrandOnPrint,
@@ -3644,9 +3654,14 @@ private fun PlataAppRoot(
                         recipeRepo.setPrintExportPreset(preset)
                     },
                     onToggleDualCardExport = {
-                        val next = !dualCardExportEnabled
-                        dualCardExportEnabled = next
-                        recipeRepo.setDualCardExportEnabled(next)
+                        if (!hasProAccess) {
+                            audio.playFilterClick()
+                            paywallContext = Ag47PaywallContext.RecipeCard
+                        } else {
+                            val next = !dualCardExportEnabled
+                            dualCardExportEnabled = next
+                            recipeRepo.setDualCardExportEnabled(next)
+                        }
                     },
                     onExposePrint = {
                         runUnifiedPrintExport(com.plata.darkroom.model.PrintExportTriggerSource.EXPOSE_SAVE, it)

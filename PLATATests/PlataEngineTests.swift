@@ -3677,6 +3677,21 @@ extension PlataEngineTests {
         XCTAssertEqual(UserDefaults.standard.string(forKey: "ag47_camera_optical_filter_v1"), OpticalColorFilter.y2.rawValue)
     }
 
+    @MainActor
+    func testPrintExportPresetOrderAndArtistNote42CharCap() {
+        XCTAssertGreaterThan(PrintExportPreset.archiveFull.longEdge, PrintExportPreset.moments2K.longEdge)
+        XCTAssertGreaterThan(PrintExportPreset.moments2K.longEdge, PrintExportPreset.social1440.longEdge)
+
+        let prefs = OpticalPreferences.shared
+        let prevNote = prefs.printArtistNote
+        defer { prefs.printArtistNote = prevNote }
+
+        let overlong = String(repeating: "A", count: 60)
+        prefs.printArtistNote = overlong
+        XCTAssertEqual(prefs.printArtistNote.count, 42)
+        XCTAssertEqual(UserDefaults.standard.string(forKey: "ag47_print_artist_note_v1")?.count, 42)
+    }
+
     func testDarkroomAdaptiveLayoutAllIPhoneClassesAndZeroAspectDistortion() {
         // Verify 3-tier classification across all active iPhone safe heights (SE -> 17 Pro Max)
         let compact = DarkroomAdaptiveLayoutMetrics.forViewportHeight(647)   // iPhone SE 2/3

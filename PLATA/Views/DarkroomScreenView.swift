@@ -706,6 +706,10 @@ struct DarkroomScreenView: View {
             }
         }
         .onChange(of: artistExhibitionNote) { _, next in
+            if next.count > 42 {
+                artistExhibitionNote = String(next.prefix(42))
+                return
+            }
             if opticalPrefs.printArtistNote != next {
                 opticalPrefs.printArtistNote = next
             }
@@ -3361,7 +3365,7 @@ struct DarkroomScreenView: View {
         return storeManager.lockedPrintExportContext(
             matStyle: params.effectiveMatStyle,
             showBrandStamp: showBrandOnPrint,
-            dualCardExport: opticalPrefs.dualCardExportEnabled,
+            dualCardExport: opticalPrefs.dualCardExportEnabled && storeManager.canExportRecipeCard,
             artistNote: showArtistNoteOnPrint ? artistExhibitionNote : ""
         )
     }
@@ -3390,7 +3394,7 @@ struct DarkroomScreenView: View {
         let snapshotPreset = exportPreset
         let snapshotStock = baseStock
         let snapshotStockCode = baseStock.code
-        let snapshotDualCard = opticalPrefs.dualCardExportEnabled
+        let snapshotDualCard = opticalPrefs.dualCardExportEnabled && storeManager.canExportRecipeCard
         let dateFormatter = DateFormatter()
         dateFormatter.locale = Locale(identifier: "en_US_POSIX")
         dateFormatter.dateFormat = "yyyy.MM.dd"
@@ -3554,7 +3558,6 @@ struct DarkroomScreenView: View {
             let suffix = storeManager.hasProAccess
                 ? baseMsg
                 : "\(baseMsg) · PAPER BOX \(storeManager.remainingFreePrints)/\(StoreManager.freeDarkroomTrialLimit)"
-            printSavedBanner = suffix
             showStatus(suffix)
             if trigger == .exposeSave {
                 isExposing = false
@@ -3621,6 +3624,7 @@ struct DarkroomScreenView: View {
 
     private func showStatus(_ msg: String) {
         statusTask?.cancel()
+        printSavedBanner = nil
         withAnimation(PlataMotion.resolve(PlataMotion.toastEnter, reduceMotion: reduceMotion)) {
             statusBanner = msg
         }
@@ -4094,10 +4098,12 @@ private struct PrintRoomScreenView: View {
             plaquePart = l10n.tr("胶卷色卡")
         } else if showBrandStamp {
             plaquePart = "Ag47"
+        } else if !displayedArtistNote.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            plaquePart = l10n.tr("个人署名")
         } else {
             plaquePart = l10n.tr("展签关")
         }
-        let dualPart = opticalPrefs.dualCardExportEnabled ? " · \(l10n.tr("配方卡"))" : ""
+        let dualPart = (opticalPrefs.dualCardExportEnabled && storeManager.canExportRecipeCard) ? " · \(l10n.tr("配方卡"))" : ""
         return "\(plaquePart) · \(exportPreset.localizedLabel)\(dualPart)"
     }
 
@@ -5204,7 +5210,7 @@ private struct PrintRoomScreenView: View {
                     SoundEngine.shared.playFilterClick()
                     withAnimation(PlataMotion.resolve(PlataMotion.stateSwap, reduceMotion: reduceMotion)) {
                         isSpecAccordionOpen.toggle()
-                        if !isSpecAccordionOpen { showNoteEditor = false }
+                        if !isSpecAccordionOpen { closeNoteEditorIfOpen() }
                     }
                 } label: {
                     VStack(spacing: 5) {
@@ -5266,7 +5272,7 @@ private struct PrintRoomScreenView: View {
                 params.addDarkroomBorder = (style != .fullBleed)
                 opticalPrefs.printMatStyle = style
                 if !style.supportsExhibitionPlaque {
-                    showNoteEditor = false
+                    closeNoteEditorIfOpen()
                 }
             }
         } label: {
@@ -5393,7 +5399,7 @@ private struct PrintRoomScreenView: View {
                 SoundEngine.shared.playFilterClick()
                 withAnimation(PlataMotion.resolve(PlataMotion.stateSwap, reduceMotion: reduceMotion)) {
                     isSpecAccordionOpen.toggle()
-                    if !isSpecAccordionOpen { showNoteEditor = false }
+                    if !isSpecAccordionOpen { closeNoteEditorIfOpen() }
                 }
             } label: {
                 HStack(spacing: 8) {
@@ -5436,7 +5442,7 @@ private struct PrintRoomScreenView: View {
             ?? storeManager.lockedPrintExportContext(
                 matStyle: activeMat,
                 showBrandStamp: showBrandStamp,
-                dualCardExport: opticalPrefs.dualCardExportEnabled,
+                dualCardExport: opticalPrefs.dualCardExportEnabled && storeManager.canExportRecipeCard,
                 artistNote: displayedArtistNote
             )
         let lockedParts: [String] = {
@@ -5602,6 +5608,7 @@ private struct PrintRoomScreenView: View {
             HapticEngine.shared.switchSnap()
             SoundEngine.shared.playFilterClick()
             withAnimation(PlataMotion.resolve(PlataMotion.stateSwap, reduceMotion: reduceMotion)) {
+                closeNoteEditorIfOpen()
                 activeTab = tab
             }
         } label: {
@@ -5644,7 +5651,7 @@ private struct PrintRoomScreenView: View {
                             params.addDarkroomBorder = (style != .fullBleed)
                             opticalPrefs.printMatStyle = style
                             if !style.supportsExhibitionPlaque {
-                                showNoteEditor = false
+                                closeNoteEditorIfOpen()
                             }
                         }
                     } label: {
@@ -5818,6 +5825,7 @@ private struct PrintRoomScreenView: View {
                     SoundEngine.shared.playSwitchSnap()
                     withAnimation(PlataMotion.resolve(PlataMotion.stateSwap, reduceMotion: reduceMotion)) {
                         cropTransform.rotateCounterClockwise()
+                        reclampCropPan()
                     }
                 }
                 cropActionKey(icon: "rotate.right", label: "+90°") {
@@ -5825,6 +5833,7 @@ private struct PrintRoomScreenView: View {
                     SoundEngine.shared.playSwitchSnap()
                     withAnimation(PlataMotion.resolve(PlataMotion.stateSwap, reduceMotion: reduceMotion)) {
                         cropTransform.rotateClockwise()
+                        reclampCropPan()
                     }
                 }
                 cropActionKey(
@@ -5836,6 +5845,7 @@ private struct PrintRoomScreenView: View {
                     SoundEngine.shared.playFilterClick()
                     withAnimation(PlataMotion.resolve(PlataMotion.stateSwap, reduceMotion: reduceMotion)) {
                         cropTransform.isFlippedHorizontal.toggle()
+                        reclampCropPan()
                     }
                 }
                 cropActionKey(
@@ -5977,10 +5987,7 @@ private struct PrintRoomScreenView: View {
                         .foregroundStyle(warmIvory)
                         .submitLabel(.done)
                         .onSubmit {
-                            showNoteEditor = false
-                            if artistNote.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                                showArtistNote = false
-                            }
+                            closeNoteEditorIfOpen()
                         }
                     if !artistNote.isEmpty {
                         Button {
@@ -5997,10 +6004,7 @@ private struct PrintRoomScreenView: View {
                     }
                     Button {
                         HapticEngine.shared.keyClick()
-                        showNoteEditor = false
-                        if artistNote.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                            showArtistNote = false
-                        }
+                        closeNoteEditorIfOpen()
                     } label: {
                         Text(l10n.tr("完成"))
                             .font(.system(size: 11, weight: .semibold))
@@ -6018,15 +6022,15 @@ private struct PrintRoomScreenView: View {
             HStack(spacing: 6) {
                 let filmSwatchOn = (showFilmInfo || showTonalSwatches) && activeMat.supportsExhibitionPlaque
                 specToggleChip(label: l10n.tr("胶卷与色卡"), isOn: filmSwatchOn) {
-                    ensureMattedForPlaque()
-                    let next = !filmSwatchOn
+                    let wasMatted = ensureMattedForPlaque()
+                    let next = wasMatted ? !filmSwatchOn : true
                     showFilmInfo = next
                     showTonalSwatches = next
                 }
                 ZStack(alignment: .topTrailing) {
                     specToggleChip(label: l10n.tr("Ag47 落款"), isOn: showBrandStamp && activeMat.supportsExhibitionPlaque) {
-                        ensureMattedForPlaque()
-                        showBrandStamp.toggle()
+                        let wasMatted = ensureMattedForPlaque()
+                        showBrandStamp = wasMatted ? !showBrandStamp : true
                     }
                     if !storeManager.canHideBrandStamp {
                         Ag47ProMicroBadge(compact: true)
@@ -6037,14 +6041,16 @@ private struct PrintRoomScreenView: View {
                 }
                 ZStack(alignment: .topTrailing) {
                     specToggleChip(label: l10n.tr("个人署名"), isOn: showArtistNote && activeMat.supportsExhibitionPlaque) {
-                        ensureMattedForPlaque()
+                        let wasMatted = ensureMattedForPlaque()
                         withAnimation(PlataMotion.resolve(PlataMotion.stateSwap, reduceMotion: reduceMotion)) {
-                            if showArtistNote {
-                                showArtistNote = false
-                                showNoteEditor = false
-                            } else {
+                            if !wasMatted || !showArtistNote {
                                 showArtistNote = true
                                 showNoteEditor = true
+                            } else if artistNote.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                                showNoteEditor = true
+                            } else {
+                                showArtistNote = false
+                                showNoteEditor = false
                             }
                         }
                     }
@@ -6132,16 +6138,38 @@ private struct PrintRoomScreenView: View {
         }
     }
 
-    private func ensureMattedForPlaque() {
+    @discardableResult
+    private func ensureMattedForPlaque() -> Bool {
+        let wasMatted = activeMat.supportsExhibitionPlaque
         HapticEngine.shared.keyClick()
         SoundEngine.shared.playFilterClick()
-        if !activeMat.supportsExhibitionPlaque {
+        if !wasMatted {
             withAnimation(PlataMotion.resolve(PlataMotion.stateSwap, reduceMotion: reduceMotion)) {
                 params.matStyle = .museumMat
                 params.addDarkroomBorder = true
                 opticalPrefs.printMatStyle = .museumMat
             }
         }
+        return wasMatted
+    }
+
+    private func closeNoteEditorIfOpen() {
+        guard showNoteEditor else { return }
+        showNoteEditor = false
+        if artistNote.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            showArtistNote = false
+        }
+    }
+
+    private func reclampCropPan() {
+        let baseW = max(1, sourceImage.size.width * sourceImage.scale)
+        let baseH = max(1, sourceImage.size.height * sourceImage.scale)
+        let baseAspect = baseW / baseH
+        let orientedAspect = (cropTransform.normalizedQuarterTurns % 2 == 1) ? (1.0 / max(baseAspect, 0.01)) : baseAspect
+        let nextRatio = cropTransform.resolvedRatio(baseFormat: format)
+        let clamped = cropTransform.clampedPan(srcAspect: orientedAspect, targetRatio: nextRatio)
+        cropTransform.cropPanX = clamped.x
+        cropTransform.cropPanY = clamped.y
     }
 
     private func specToggleChip(label: String, isOn: Bool, action: @escaping () -> Void) -> some View {
