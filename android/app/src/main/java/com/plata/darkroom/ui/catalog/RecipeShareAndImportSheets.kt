@@ -74,6 +74,7 @@ fun RecipeShareSheet(
     baseRecipe: FilmRecipe,
     params: DarkroomParams,
     previewPrint: Bitmap?,
+    isPreviewLoading: Boolean = false,
     audio: PlataAudioHaptics,
     onSaveToCamera: (String) -> Unit,
     onSaveCardToGallery: (PlataRecipePayload, (Boolean) -> Unit) -> Unit,
@@ -97,8 +98,10 @@ fun RecipeShareSheet(
         )
     }
 
-    LaunchedEffect(payload, previewPrint) {
+    LaunchedEffect(payload, previewPrint, isPreviewLoading) {
         feedbackMsg = null
+        if (isPreviewLoading) return@LaunchedEffect
+        if (previewPrint != null && previewPrint.isRecycled) return@LaunchedEffect
         // Keep the first render immediate. New keystrokes cancel a pending preview,
         // while save/share below always use the current payload.
         if (cardPreview != null) delay(120)

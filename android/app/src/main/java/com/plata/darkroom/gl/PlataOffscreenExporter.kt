@@ -894,10 +894,12 @@ object PlataOffscreenExporter {
             canvas.drawText(rebateText, 0f, 0f, amberPaint)
             canvas.restore()
 
+            val rightRebateText = "13A        14        14A"
+            val rightTextW = amberPaint.measureText(rightRebateText)
             canvas.save()
-            canvas.translate(offsetX + image.width + fontSize * 1.15f, totalH * 0.5f - textW * 0.5f)
+            canvas.translate(offsetX + image.width + fontSize * 1.15f, totalH * 0.5f - rightTextW * 0.5f)
             canvas.rotate(90f)
-            canvas.drawText(rebateText, 0f, 0f, amberPaint)
+            canvas.drawText(rightRebateText, 0f, 0f, amberPaint)
             canvas.restore()
         }
 

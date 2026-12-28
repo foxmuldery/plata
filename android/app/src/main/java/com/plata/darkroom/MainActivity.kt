@@ -611,6 +611,8 @@ private fun PlataAppRoot(
     val negativeBrowseRequests = remember { com.plata.darkroom.data.NegativeBrowseRequests() }
     var negativeBrowseJob by remember { mutableStateOf<Job?>(null) }
     var isSteppingNegative by remember { mutableStateOf(false) }
+    var isImportingNegative by remember { mutableStateOf(false) }
+    val isBusyLoadingNegative = isSteppingNegative || isImportingNegative
     var displayedNegativeFile by remember { mutableStateOf<java.io.File?>(null) }
 
     fun beginNegativeSelection(): Long {
@@ -817,7 +819,7 @@ private fun PlataAppRoot(
     }
 
     fun toggleCurrentNegativeStar() {
-        if (isExposing || isPreparingShare || isSteppingNegative) return
+        if (isExposing || isPreparingShare || isBusyLoadingNegative) return
         val targetFile = displayedNegativeFile?.takeIf { negativeStorage.isManagedNegativeFile(it) }
             ?: return
         scope.launch {
@@ -836,7 +838,7 @@ private fun PlataAppRoot(
     }
 
     fun deleteCurrentNegative(expectedFilePath: String) {
-        if (isExposing || isPreparingShare || isSteppingNegative) return
+        if (isExposing || isPreparingShare || isBusyLoadingNegative) return
         val targetFile = displayedNegativeFile?.takeIf {
             it.absolutePath == expectedFilePath && negativeStorage.isManagedNegativeFile(it)
         } ?: return
@@ -1516,58 +1518,65 @@ private fun PlataAppRoot(
             val ticket = beginNegativeSelection()
             val gen = negativeStorage.beginImportGeneration()
             importJob?.cancel()
+            isImportingNegative = true
             importJob = scope.launch {
-                val staged = withContext(Dispatchers.IO) {
-                    negativeStorage.stageGalleryUriWithoutPersisting(uri)
-                }
-                if (negativeStorage.currentImportGeneration() != gen) {
-                    staged?.let {
-                        it.cleanupStagedFile()
-                        recycleIfUnreferenced(it.preview)
-                    }
-                    return@launch
-                }
-                if (staged != null) {
-                    val imported = staged.preview
-                    val commit = withContext(Dispatchers.IO) {
-                        negativeStorage.commitStagedGalleryImport(staged, expectedImportGeneration = gen)
-                            ?.let { it to negativeStorage.listCommittedNegativeFiles() }
+                try {
+                    val staged = withContext(Dispatchers.IO) {
+                        negativeStorage.stageGalleryUriWithoutPersisting(uri)
                     }
                     if (negativeStorage.currentImportGeneration() != gen) {
-                        recycleIfUnreferenced(imported)
+                        staged?.let {
+                            it.cleanupStagedFile()
+                            recycleIfUnreferenced(it.preview)
+                        }
                         return@launch
                     }
-                    if (commit == null) {
-                        recycleIfUnreferenced(imported)
-                        postBanner(PlataL10n.tr("底片保存失败，请重试", appLanguage))
-                        return@launch
+                    if (staged != null) {
+                        val imported = staged.preview
+                        val commit = withContext(Dispatchers.IO) {
+                            negativeStorage.commitStagedGalleryImport(staged, expectedImportGeneration = gen)
+                                ?.let { it to negativeStorage.listCommittedNegativeFiles() }
+                        }
+                        if (negativeStorage.currentImportGeneration() != gen) {
+                            recycleIfUnreferenced(imported)
+                            return@launch
+                        }
+                        if (commit == null) {
+                            recycleIfUnreferenced(imported)
+                            postBanner(PlataL10n.tr("底片保存失败，请重试", appLanguage))
+                            return@launch
+                        }
+                        if (!selection.accept(ticket)) {
+                            recycleIfUnreferenced(imported)
+                            return@launch
+                        }
+                        currentNegative = imported
+                        val (file, updatedFiles) = commit
+                        updateNegativeFiles(updatedFiles)
+                        activeNegativeIndex = updatedFiles.indexOf(file).coerceAtLeast(0)
+                        displayedNegativeFile = file
+                        printCropTransform = com.plata.darkroom.model.PrintCropTransform()
+                        exportResult = null
+                        printExportCache.invalidate()
+                        params = params.copy(
+                            aspectRatio = com.plata.darkroom.model.EaselAspectRatio.closestToDimensions(imported.width, imported.height),
+                            zoom = 1.0f,
+                            panX = 0f,
+                            panY = 0f,
+                            grainSeed = Random.nextFloat() * 900f + 10f,
+                            dodgeBurnPrimitives = emptyList(),
+                            showDodgeBurnMask = false
+                        )
+                        audio.playFilmLoad()
+                        diagnostics.log("Darkroom", "Imported gallery negative ${imported.width}x${imported.height}")
+                        postBanner(PlataL10n.tr("已载入相册底片", appLanguage))
+                    } else {
+                        postBanner(PlataL10n.tr("底片读取失败或文件超限", appLanguage))
                     }
-                    if (!selection.accept(ticket)) {
-                        recycleIfUnreferenced(imported)
-                        return@launch
+                } finally {
+                    if (negativeStorage.currentImportGeneration() == gen) {
+                        isImportingNegative = false
                     }
-                    currentNegative = imported
-                    val (file, updatedFiles) = commit
-                    updateNegativeFiles(updatedFiles)
-                    activeNegativeIndex = updatedFiles.indexOf(file).coerceAtLeast(0)
-                    displayedNegativeFile = file
-                    printCropTransform = com.plata.darkroom.model.PrintCropTransform()
-                    exportResult = null
-                    printExportCache.invalidate()
-                    params = params.copy(
-                        aspectRatio = com.plata.darkroom.model.EaselAspectRatio.closestToDimensions(imported.width, imported.height),
-                        zoom = 1.0f,
-                        panX = 0f,
-                        panY = 0f,
-                        grainSeed = Random.nextFloat() * 900f + 10f,
-                        dodgeBurnPrimitives = emptyList(),
-                        showDodgeBurnMask = false
-                    )
-                    audio.playFilmLoad()
-                    diagnostics.log("Darkroom", "Imported gallery negative ${imported.width}x${imported.height}")
-                    postBanner(PlataL10n.tr("已载入相册底片", appLanguage))
-                } else {
-                    postBanner(PlataL10n.tr("底片读取失败或文件超限", appLanguage))
                 }
             }
         }
@@ -1941,29 +1950,34 @@ private fun PlataAppRoot(
 
             showRecipeShareSheet -> {
                 var developedCardPreview by remember { mutableStateOf<Bitmap?>(null) }
+                var developedCardPreviewReady by remember { mutableStateOf(currentNegative == null) }
                 LaunchedEffect(showRecipeShareSheet, currentNegative, params) {
-                    val src = currentNegative ?: return@LaunchedEffect
+                    val src = currentNegative
+                    if (src == null) {
+                        developedCardPreview = null
+                        developedCardPreviewReady = true
+                        return@LaunchedEffect
+                    }
+                    developedCardPreviewReady = false
                     val snapParams = params
                     val rendered = withContext(Dispatchers.IO) {
                         PlataOffscreenExporter.renderDevelopedPreviewBitmap(context, src, snapParams, maxLongEdge = 640)
                     }
-                    val prev = developedCardPreview
+                    // Never manually recycle prev here: child RecipeShareSheet may still read it on Dispatchers.Default.
+                    // ART NativeAllocationRegistry releases unreferenced Bitmaps safely once all readers finish.
                     developedCardPreview = rendered
-                    if (prev != null && prev !== src && prev !== rendered && !prev.isRecycled) {
-                        prev.recycle()
-                    }
+                    developedCardPreviewReady = true
                 }
                 DisposableEffect(Unit) {
                     onDispose {
-                        val prev = developedCardPreview
-                        if (prev != null && prev !== currentNegative && !prev.isRecycled) prev.recycle()
                         developedCardPreview = null
                     }
                 }
                 RecipeShareSheet(
                     baseRecipe = selectedRecipe,
                     params = params,
-                    previewPrint = developedCardPreview ?: currentNegative,
+                    previewPrint = if (developedCardPreviewReady) (developedCardPreview ?: currentNegative) else null,
+                    isPreviewLoading = !developedCardPreviewReady,
                     audio = audio,
                     onSaveToCamera = { customName ->
                         val freshLicensed = refreshEntitlementForAction()
@@ -2581,6 +2595,7 @@ private fun PlataAppRoot(
                     cameraController.updateExposureBias(preset.exposure)
                     snapFocusMode = preset.focus
                     cameraController.updateSnapFocusMode(preset.focus)
+                    activeToningCardId = null
                     if (!isFrontCamera) {
                         val stops = classicFocalStops.ifEmpty { nativeFocalStops }
                         stops.minByOrNull { kotlin.math.abs(it.mm - preset.focalMm) }?.let { closest ->
@@ -2591,7 +2606,8 @@ private fun PlataAppRoot(
                 }
 
                 fun canUseSlot(index: Int): Boolean {
-                    if (hasProAccess || recipeRepo.isMemorySlotUnlocked(index + 1)) return true
+                    val freshLicensed = refreshEntitlementForAction()
+                    if (recipeRepo.isMemorySlotUnlocked(index + 1, freshLicensed)) return true
                     audio.playFilterClick()
                     paywallContext = Ag47PaywallContext.MemorySlot("M${index + 1}")
                     return false
@@ -3302,7 +3318,8 @@ private fun PlataAppRoot(
                         )
                     },
                     onSaveCustomRecipe = { customName ->
-                        if (!hasProAccess && !recipeRepo.canSaveCustomRecipe()) {
+                        val freshLicensed = refreshEntitlementForAction()
+                        if (!recipeRepo.canSaveCustomRecipe(freshLicensed)) {
                             audio.playFilterClick()
                             paywallContext = Ag47PaywallContext.CustomRecipe
                             return@DarkroomScreen
@@ -3497,7 +3514,7 @@ private fun PlataAppRoot(
                         plaqueDescriptor = effectivePlaqueDescriptor
                     )
 
-                    if (isExposing || isPreparingShare) return
+                    if (isExposing || isPreparingShare || isBusyLoadingNegative) return
                     val freshLicensed = refreshEntitlementForAction()
                     val freshPro = recipeRepo.isDarkroomProUnlocked(freshLicensed)
                     val freshLock = resolveLockedPrintContext(freshLicensed)
@@ -3625,7 +3642,7 @@ private fun PlataAppRoot(
                             val triggerLabel = if (sharing) "share" else "expose"
                             if (didSavePrint) {
                                 if (!retryCard) {
-                                    recipeRepo.consumeFreePrintIfNeeded(licenseSnapshot.isLicensed)
+                                    recipeRepo.consumeFreePrintIfNeeded(freshLicensed)
                                     proStateNonce += 1
                                 }
                                 audio.playDarkroomDone()
@@ -3708,6 +3725,8 @@ private fun PlataAppRoot(
                             ?: selectedRecipe
                         selectedRecipe = freeStock
                         recipeRepo.saveSelectedRecipeId(freeStock.id)
+                        activeMemorySlot = null
+                        activeToningCardId = null
                         val nextFilter = if (recipeRepo.isFilterUnlocked(params.colorFilter.code)) params.colorFilter else OpticalColorFilter.OFF
                         params = DarkroomParams.fromRecipe(
                             recipe = freeStock,
@@ -3741,20 +3760,20 @@ private fun PlataAppRoot(
                         val target = displayedNegativeFile
                         target != null && target.name in starredNegativeNames
                     },
-                    canToggleStarNegative = remember(displayedNegativeFile, isExposing, isPreparingShare, isSteppingNegative) {
-                        !isExposing && !isPreparingShare && !isSteppingNegative && run {
+                    canToggleStarNegative = remember(displayedNegativeFile, isExposing, isPreparingShare, isBusyLoadingNegative) {
+                        !isExposing && !isPreparingShare && !isBusyLoadingNegative && run {
                             val target = displayedNegativeFile
                             target != null && negativeStorage.isManagedNegativeFile(target)
                         }
                     },
-                    canDeleteNegative = remember(displayedNegativeFile, isExposing, isPreparingShare, isSteppingNegative) {
-                        !isExposing && !isPreparingShare && !isSteppingNegative && run {
+                    canDeleteNegative = remember(displayedNegativeFile, isExposing, isPreparingShare, isBusyLoadingNegative) {
+                        !isExposing && !isPreparingShare && !isBusyLoadingNegative && run {
                             val target = displayedNegativeFile
                             target != null && negativeStorage.isManagedNegativeFile(target)
                         }
                     },
                     currentNegativeIdentity = displayedNegativeFile?.absolutePath,
-                    isBusyLoadingNegative = isSteppingNegative,
+                    isBusyLoadingNegative = isBusyLoadingNegative,
                     preferBackToDarkroom = enteredPrintRoomFromDarkroom,
                     onStepNegative = { delta -> stepNegative(delta) },
                     onToggleStarNegative = { toggleCurrentNegativeStar() },
@@ -3793,15 +3812,18 @@ private fun PlataAppRoot(
                         if (visible && !recipeRepo.canHideBrandStamp(refreshEntitlementForAction())) {
                             audio.playFilterClick()
                             paywallContext = Ag47PaywallContext.BrandStamp
-                            return@PrintRoomScreen
+                            return@PrintRoomScreen false
                         }
                         showArtistNoteOnPrint = visible
                         recipeRepo.setPrintArtistNoteVisible(visible)
+                        true
                     },
                     onArtistNoteChange = {
                         artistExhibitionNote = it
                         recipeRepo.setPrintArtistNote(it)
-                        if (it.trim().isNotEmpty() && !showArtistNoteOnPrint) {
+                        if (it.trim().isNotEmpty() && !showArtistNoteOnPrint &&
+                            recipeRepo.canHideBrandStamp(refreshEntitlementForAction())
+                        ) {
                             showArtistNoteOnPrint = true
                             recipeRepo.setPrintArtistNoteVisible(true)
                         }

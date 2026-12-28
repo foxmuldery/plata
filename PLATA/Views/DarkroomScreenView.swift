@@ -573,6 +573,7 @@ struct DarkroomScreenView: View {
                         canToggleStarNegative: canDeleteCurrentNegative,
                         canDeleteNegative: canDeleteCurrentNegative,
                         activeNegativeID: activeNegativeID,
+                        isBusyLoadingNegative: pendingStep != nil || importTask != nil,
                         pickerItem: $pickerItem,
                         onStepNegative: { delta in stepNegative(delta: delta) },
                         onToggleStarNegative: { toggleCurrentNegativeStar() },
@@ -624,6 +625,8 @@ struct DarkroomScreenView: View {
                             if !storeManager.isFilterUnlocked(filter) {
                                 filter = .off
                             }
+                            activeMemorySlot = nil
+                            activeToningCardId = nil
                             if baseStock.id == "street_400" && filter == .off {
                                 showStatus(l10n.tr("已切换至免费胶卷 STREET 400 · 无滤镜"))
                             } else {
@@ -4039,6 +4042,7 @@ private struct PrintRoomScreenView: View {
     var canToggleStarNegative: Bool = false
     var canDeleteNegative: Bool = false
     var activeNegativeID: String? = nil
+    var isBusyLoadingNegative: Bool = false
     @Binding var pickerItem: PhotosPickerItem?
     let onStepNegative: (Int) -> Void
     var onToggleStarNegative: () -> Void = {}
@@ -4227,6 +4231,11 @@ private struct PrintRoomScreenView: View {
         .onChange(of: activeNegativeID) { _, next in
             closeNoteEditorIfOpen()
             if pendingDeleteNegativeID != next {
+                pendingDeleteNegativeID = nil
+            }
+        }
+        .onChange(of: isBusyLoadingNegative) { _, busy in
+            if busy {
                 pendingDeleteNegativeID = nil
             }
         }
@@ -4537,7 +4546,7 @@ private struct PrintRoomScreenView: View {
                                 .frame(width: 0.6, height: 12)
 
                             Button {
-                                guard !isExposing, !isPreparingShare, canDeleteNegative, let id = activeNegativeID else { return }
+                                guard !isExposing, !isPreparingShare, !isBusyLoadingNegative, canDeleteNegative, let id = activeNegativeID else { return }
                                 HapticEngine.shared.keyClick()
                                 pendingDeleteWasStarred = isCurrentNegativeStarred
                                 pendingDeleteNegativeID = id
@@ -5612,7 +5621,7 @@ private struct PrintRoomScreenView: View {
                     .cncRecessedWell(cornerRadius: 11)
                 }
                 .buttonStyle(MachinedButtonStyle(pressedScale: 0.96, pressTravelY: 1.0))
-                .disabled(isPreparingShare || isExposing)
+                .disabled(isPreparingShare || isExposing || isBusyLoadingNegative)
 
                 Button {
                     onExposePrint(cachedOrientedSource)
@@ -5687,7 +5696,7 @@ private struct PrintRoomScreenView: View {
                 .cncRecessedWell(cornerRadius: 11)
             }
             .buttonStyle(MachinedShutterButtonStyle())
-            .disabled(isExposing)
+            .disabled(isExposing || isBusyLoadingNegative)
             }
         }
         .padding(.horizontal, hPad)

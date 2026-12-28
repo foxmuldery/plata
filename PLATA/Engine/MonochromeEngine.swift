@@ -1849,10 +1849,12 @@ final class MonochromeEngine: @unchecked Sendable {
                 NSString(string: rebateText).draw(at: .zero, withAttributes: rebateAttrs)
                 cg.restoreGState()
 
+                let rightRebateText = "13A        14        14A"
+                let rightTextSize = NSString(string: rightRebateText).size(withAttributes: rebateAttrs)
                 cg.saveGState()
-                cg.translateBy(x: photoRect.maxX + fontSize * 1.22, y: CGFloat(canvasH) * 0.5 - textSize.width * 0.5)
+                cg.translateBy(x: photoRect.maxX + fontSize * 1.22, y: CGFloat(canvasH) * 0.5 - rightTextSize.width * 0.5)
                 cg.rotate(by: .pi * 0.5)
-                NSString(string: rebateText).draw(at: .zero, withAttributes: rebateAttrs)
+                NSString(string: rightRebateText).draw(at: .zero, withAttributes: rebateAttrs)
                 cg.restoreGState()
             }
 

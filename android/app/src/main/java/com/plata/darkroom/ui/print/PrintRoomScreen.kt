@@ -156,7 +156,7 @@ internal fun PrintRoomScreen(
     onCropTransformChange: (PrintCropTransform) -> Unit,
     onToggleFilmAndSwatches: (Boolean) -> Unit,
     onToggleBrandStamp: () -> Unit,
-    onToggleArtistNote: (Boolean) -> Unit = {},
+    onToggleArtistNote: (Boolean) -> Boolean = { true },
     onArtistNoteChange: (String) -> Unit,
     onSelectExportPreset: (PrintExportPreset) -> Unit,
     onToggleDualCardExport: () -> Unit,
@@ -2081,15 +2081,12 @@ internal fun PrintRoomScreen(
                             SpecChip(tr("个人署名"), showArtistNote && activeMat.supportsExhibitionPlaque, workbenchWell, warmHairline, warmIvory, engravedMuted, Modifier.fillMaxWidth()) {
                                 val wasMatted = ensureMattedForPlaque()
                                 if (!wasMatted || !showArtistNote) {
-                                    onToggleArtistNote(true)
-                                    if (hasProAccess) {
+                                    if (onToggleArtistNote(true)) {
                                         showNoteEditor = true
                                     }
                                 } else if (artistNote.trim().isEmpty()) {
-                                    if (hasProAccess) {
+                                    if (onToggleArtistNote(true)) {
                                         showNoteEditor = true
-                                    } else {
-                                        onToggleArtistNote(true)
                                     }
                                 } else {
                                     onToggleArtistNote(false)
@@ -2223,7 +2220,7 @@ internal fun PrintRoomScreen(
                             .height(46.dp)
                             .sculptedKeyBackground(cornerRadius = 9.dp)
                             .clip(RoundedCornerShape(9.dp))
-                            .clickable(enabled = !isPreparingShare && !isExposing) {
+                            .clickable(enabled = !isPreparingShare && !isExposing && !isBusyLoadingNegative) {
                                 onShareCurrentPrint(displaySource)
                             },
                         contentAlignment = Alignment.Center
@@ -2266,7 +2263,7 @@ internal fun PrintRoomScreen(
                                 Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.45f), Color.Black.copy(alpha = 0.55f))),
                                 RoundedCornerShape(9.dp)
                             )
-                            .clickable(enabled = !isExposing) { onExposePrint(displaySource) },
+                            .clickable(enabled = !isExposing && !isBusyLoadingNegative) { onExposePrint(displaySource) },
                         contentAlignment = Alignment.Center
                     ) {
                         Row(
