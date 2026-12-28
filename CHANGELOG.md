@@ -2,6 +2,25 @@
 
 > 记录 Ag47（iOS / Android / 官网）已合入主干（`main`）及正式发版的核心功能与稳定性修复。
 
+## [iOS 1.0.4 (Build 76) · Android v2.9.53 (Build 96) 双端全量发版] - 2026-12-28（`90e6e7b` · Tag `android-v2.9.53-b96` · 官方单轨 OTA + 官网 + Google Play `alpha` + App Store 审核）
+
+### 新增横屏三档模式与重力旋转正向出片、印相室自动画幅匹配与独立创作者签名开关，并完成 26 项双端交叉审计及 Codex 盲审稳定性加固
+
+- **横屏三档模式（`b7f9f7e`，双端 1:1）**
+  - 新增 `横屏：不变 / 标准 / 进阶` 三档切换，结合重力感应旋转实现正向 JPEG / DNG 落盘保存。
+- **印相室画幅自动匹配与独立创作者签名开关（`422f542`、`7fa14ec`）**
+  - 印相室导入照片自动匹配画幅比例，并新增可持久化的独立创作者签名开关；同步完成 5 High + 8 Medium/Low 印相室深度修复。
+- **26 项双端交叉审计 + 3 轮 Codex（`gpt-5.6-sol`）独立盲审收口（`cd084c9`、`76719c3`、`6043c06`、`086bc7c`、`cc7f2b2`、`c086996`、`b04efd3`）**
+  - **高危 P0（5 项全清）**：解图失败示例图回退清零真实底片身份；删除确认绑定捕获底片 ID 与星标快照防误删；Android 调色卡导入/应用同步 `selectedRecipe` 与 `effectivePhysicalRecipe()`；相机直出暗房剥离付费装裱与覆盖层；Android `ON_RESUME` 与操作前实时 `evaluateOffline()` 复核。
+  - **中/低危 P1–P2（17 项全清）**：独立配方卡分享前权限复核、iOS 相机页旧缩略图清理、Android 导出同片校验与 640px 显影黑白预览、创作者注释实时 Pro 门禁与双行排版、`activeToningCardId` 切物理胶卷清零、`PrintBannerTone` 状态图标、竖版 135 齿孔边码统一为 `"13A        14        14A"`、历史长名称/注释允许缩短等。
+  - **Codex 盲审加固定点收口（10 项全清）**：移除 Android `developedCardPreview` 手动提前 `prev.recycle()` 并增加载态防闪彩；补齐 `isImportingNegative` / `isBusyLoadingNegative` 与冻结 `freshLicensed`；iOS `RecipeShareSheet` 单调 `exportSequence` 与 `(token, task)` 贯穿写入并加 `try Task.checkCancellation()`。
+- **验证门禁与四轨道发布产物（注：因 iOS `1.0.3 (Build 75)` 已于 12-26 通过审核并在售 `READY_FOR_SALE`，本次 iOS 升级为新版本 `1.0.4 (Build 76)` 提审）**
+  - 预发测试：iOS `PLATATests` **`123/123 PASS`**（`0` 失败，`b04efd3`）、Android 三风味单测 **`519/519 PASS`**（`directDebug` / `directFreeDebug` / `playDebug` 各 `173/173`）、`scripts/test_delivery.py` **`7/7 PASS`**。
+  - **Android 官方单轨 `pro` OTA `v2.9.53 (Build 96)`**（Tag `android-v2.9.53-b96`，GitHub `Latest`，耗时 `7m54s`）：`Ag47-Android-v2.9.53-Build96.apk`（`16,555,017 B`，SHA-256 `d663d7c82d52cf3349f538faf9e28bf6f2b008968c80ba72190c25ae8f62c309`，Manifest `0c3bf20bf480af73b6e7a49ebe8b94786b188a4ac374ed5cb67c52c74639a8e3` / Sig `c2407d3c76901e7916330b398b7032788146bd976417cfe17eb622dcd5e2e6fa` 三源一致，ECDSA P-256 `Verified OK`，19 语种，10 档 `.agdelta`，`b95→b96` = `4,685,448 B`，TOS `HEAD 200` / `Range 206`；Fail-Closed TOS/CF 均 `HTTP 404`）。
+  - **Google Play `alpha` `v2.9.53 (Build 96)`**：`Ag47-v2.9.53-b96-play-release.aab`（`16,127,531 B`，SHA-256 `b31c16032d42d3489c3737ed91948b301e18549b6350e4c2fbe14e7c18e5c6e5`，edit `16821129138312658448` 已 `completed` 提交）。
+  - **iOS App Store `1.0.4 (Build 76)`**（Version ID `4a037699-6043-4b42-a119-c2e295a903ef`，Build ID `49229e65-50e0-45dc-9ecb-1c8495e55cbc`，`Ag47.ipa` `10,279,972 B`，SHA-256 `bebd9ec76d77abbbc1f3e5ae44f7f713314b4d08ad89188128028983bd1652cc`，`VALID`）：19/19 语种 `whatsNew` 全量同步（零商标词），提审单 `6e223123-42b1-468f-8573-b55ce841615e`（`WAITING_FOR_REVIEW`，`AFTER_APPROVAL`）。
+  - 已知基线保留：`FILED_CARRIER` / `INSTANT_PLATE` / `OBSIDIAN_MAT` / `DOUBLE_RULE` 四款装裱预览与导出内外边距差异属既有基线，本次未改动（画廊白卡及全部 7 款装裱几何零变动）。
+
 ## [Android v2.9.52 (Build 95) · 首个官方单轨 `pro` OTA] - 2026-12-28（`a38b138` · Tag `android-v2.9.52-b95` · 官方单轨 OTA + 官网直发）
 
 ### 拍立得（即影展片）导出图底栏文字改为贴底对齐，与 App 内预览 1:1 一致，中上部宽白底完整留空供书写
