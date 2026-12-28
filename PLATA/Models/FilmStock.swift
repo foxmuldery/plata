@@ -1103,35 +1103,37 @@ enum DodgeBurnAction: String, CaseIterable, Identifiable, Codable, Sendable {
     }
 }
 
-/// User-selectable interface orientation mode for both Camera (Screen A) and Darkroom (Screen B).
+/// User-selectable landscape behavior mode for Camera & Darkroom:
+/// - `portrait` ("不变"): locked portrait skeleton, icons/text stay 0°.
+/// - `standard` ("标准"): locked portrait skeleton, icons/labels rotate in place with gravity (iPhone default).
+/// - `auto` ("进阶"): dedicated landscape camera deck when rotated/unfolded (iPad default).
 enum ScreenOrientationMode: String, CaseIterable, Identifiable, Codable, Sendable {
-    case auto      = "AUTO"
-    case portrait  = "PORTRAIT"
-    case landscape = "LANDSCAPE"
+    case portrait = "PORTRAIT"
+    case standard = "STANDARD"
+    case auto     = "AUTO"
 
     var id: String { rawValue }
 
     var shortBadge: String {
         switch self {
-        case .auto:      return PlataL10n.translate("自动旋转")
-        case .portrait:  return PlataL10n.translate("仅竖屏")
-        case .landscape: return PlataL10n.translate("仅横屏")
+        case .portrait: return PlataL10n.translate("不变")
+        case .standard: return PlataL10n.translate("标准")
+        case .auto:     return PlataL10n.translate("进阶")
         }
     }
 
     var localizedTitle: String {
         switch self {
-        case .auto:      return PlataL10n.translate("自动适配横屏/竖屏（相机与暗房均带专属横屏版面）")
-        case .portrait:  return PlataL10n.translate("锁定竖屏操作（经典单手竖持）")
-        case .landscape: return PlataL10n.translate("锁定横屏操作（横持旁轴相机与宽幅暗房台）")
+        case .portrait: return PlataL10n.translate("锁定竖屏，按键与文字都不随手机旋转")
+        case .standard: return PlataL10n.translate("保持竖版按键位置，横持时图标与文字转正")
+        case .auto:     return PlataL10n.translate("横持或展开时切换为独立横向相机界面")
         }
     }
 
     var interfaceOrientationMask: UIInterfaceOrientationMask {
         switch self {
-        case .auto:      return [.portrait, .landscapeLeft, .landscapeRight]
-        case .portrait:  return [.portrait]
-        case .landscape: return [.landscapeLeft, .landscapeRight]
+        case .portrait, .standard: return [.portrait]
+        case .auto:                return [.portrait, .landscapeLeft, .landscapeRight]
         }
     }
 
@@ -1824,11 +1826,18 @@ final class OpticalPreferences: ObservableObject {
         } else {
             self.saveRawDNGToPhotos = UserDefaults.standard.bool(forKey: saveRawDNGKey)
         }
-        if let rawOri = UserDefaults.standard.string(forKey: orientationModeKey),
-           let parsedOri = ScreenOrientationMode(rawValue: rawOri) {
-            self.screenOrientationMode = parsedOri
+        let defaultOrientationMode: ScreenOrientationMode =
+            (UIDevice.current.userInterfaceIdiom == .pad) ? .auto : .standard
+        if let rawOri = UserDefaults.standard.string(forKey: orientationModeKey) {
+            if rawOri == "LANDSCAPE" {
+                self.screenOrientationMode = .auto
+            } else if let parsedOri = ScreenOrientationMode(rawValue: rawOri) {
+                self.screenOrientationMode = parsedOri
+            } else {
+                self.screenOrientationMode = defaultOrientationMode
+            }
         } else {
-            self.screenOrientationMode = .auto
+            self.screenOrientationMode = defaultOrientationMode
         }
         if UserDefaults.standard.object(forKey: volumeShutterKey) == nil {
             self.volumeShutterEnabled = true

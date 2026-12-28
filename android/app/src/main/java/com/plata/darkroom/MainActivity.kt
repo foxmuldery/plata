@@ -300,11 +300,11 @@ private fun PlataAppRoot(
     LaunchedEffect(screenOrientationMode) {
         val activity = context as? Activity ?: return@LaunchedEffect
         activity.requestedOrientation = when (screenOrientationMode) {
-            // Match system camera apps: rotate freely with physical accelerometer in AUTO mode even
-            // when Android System Rotation Lock is enabled (in-app PORTRAIT/LANDSCAPE locks remain explicit).
+            // 进阶 (AUTO): rotate freely with physical accelerometer even when System Rotation Lock is on.
             ScreenOrientationMode.AUTO -> ActivityInfo.SCREEN_ORIENTATION_SENSOR
-            ScreenOrientationMode.PORTRAIT -> ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
-            ScreenOrientationMode.LANDSCAPE -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+            // 不变 (PORTRAIT) & 标准 (STANDARD): keep portrait skeleton fixed; STANDARD rotates icons/labels in place.
+            ScreenOrientationMode.PORTRAIT,
+            ScreenOrientationMode.STANDARD -> ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
         }
     }
 
@@ -1302,11 +1302,10 @@ private fun PlataAppRoot(
 
     var physicalCaptureRotationDeg by remember { mutableStateOf<Int?>(null) }
 
-    // Physical gravity OrientationEventListener in AUTO mode: keeps saved JPEG/DNG orientation and
-    // landscape/portrait framing 100% upright even if an OEM ROM / multi-window blocks Activity rotation
-    // or the shutter fires mid-turn.
+    // Physical gravity OrientationEventListener in STANDARD and AUTO modes: keeps saved JPEG/DNG
+    // orientation upright even when the portrait skeleton stays locked (STANDARD) or OEM blocks rotation.
     DisposableEffect(isActivityResumed, screenOrientationMode) {
-        if (!isActivityResumed || screenOrientationMode != ScreenOrientationMode.AUTO) {
+        if (!isActivityResumed || screenOrientationMode == ScreenOrientationMode.PORTRAIT) {
             physicalCaptureRotationDeg = null
             cameraController.physicalCaptureRotationDegrees = null
             return@DisposableEffect onDispose {}
@@ -1530,7 +1529,10 @@ private fun PlataAppRoot(
         val ticket = beginNegativeSelection()
         val capturedAtMs = System.currentTimeMillis()
         val capturedRecipe = if (quickSnap) com.plata.darkroom.model.BuiltInFilms.STREET_400 else selectedRecipe
-        val isCaptureLandscape = if (screenOrientationMode == ScreenOrientationMode.AUTO && physicalCaptureRotationDeg != null) {
+        val usesGravityOrientation =
+            screenOrientationMode == ScreenOrientationMode.AUTO ||
+                screenOrientationMode == ScreenOrientationMode.STANDARD
+        val isCaptureLandscape = if (usesGravityOrientation && physicalCaptureRotationDeg != null) {
             (physicalCaptureRotationDeg!! % 180) == 90
         } else {
             isUiTrueLandscape
@@ -2514,6 +2516,14 @@ private fun PlataAppRoot(
                     postBanner(PlataL10n.tr("自由模式 · M", appLanguage))
                 }
 
+                val gravityIconRotationDeg = if (
+                    screenOrientationMode == ScreenOrientationMode.STANDARD && !isUiTrueLandscape
+                ) {
+                    com.plata.darkroom.model.iconRotationFromPhysicalDisplayDeg(physicalCaptureRotationDeg)
+                } else {
+                    0f
+                }
+
                 CameraScreen(
                     recipes = recipes,
                     selectedRecipe = selectedRecipe,
@@ -2530,6 +2540,7 @@ private fun PlataAppRoot(
                     flashMode = flashMode,
                     selfTimerMode = selfTimerMode,
                     selfTimerRemaining = selfTimerRemaining,
+                    iconRotationDeg = gravityIconRotationDeg,
                     horizonLevelEnabled = horizonLevelEnabled,
                     // Read the continuous angle in the reticle's graphics layer.
                     horizonRollDegrees = { horizonRollDegrees },

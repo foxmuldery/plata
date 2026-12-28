@@ -1444,16 +1444,15 @@ final class PlataEngineTests: XCTestCase {
     }
 
     func testV150ScreenOrientationModesAndMasks() {
+        XCTAssertEqual(ScreenOrientationMode.portrait.next(), .standard)
+        XCTAssertEqual(ScreenOrientationMode.standard.next(), .auto)
         XCTAssertEqual(ScreenOrientationMode.auto.next(), .portrait)
-        XCTAssertEqual(ScreenOrientationMode.portrait.next(), .landscape)
-        XCTAssertEqual(ScreenOrientationMode.landscape.next(), .auto)
 
         XCTAssertTrue(ScreenOrientationMode.auto.interfaceOrientationMask.contains(.portrait))
         XCTAssertTrue(ScreenOrientationMode.auto.interfaceOrientationMask.contains(.landscapeLeft))
         XCTAssertTrue(ScreenOrientationMode.auto.interfaceOrientationMask.contains(.landscapeRight))
         XCTAssertEqual(ScreenOrientationMode.portrait.interfaceOrientationMask, .portrait)
-        XCTAssertFalse(ScreenOrientationMode.landscape.interfaceOrientationMask.contains(.portrait))
-        XCTAssertTrue(ScreenOrientationMode.landscape.interfaceOrientationMask.contains(.landscapeRight))
+        XCTAssertEqual(ScreenOrientationMode.standard.interfaceOrientationMask, .portrait)
     }
 
     private func makeSolidImage(r: CGFloat, g: CGFloat, b: CGFloat, size: CGSize) -> UIImage {
@@ -1845,7 +1844,9 @@ final class PlataEngineTests: XCTestCase {
         XCTAssertEqual(DarkroomChemistryMode.twoBathComp.shortZh, "2-Bath")
         XCTAssertEqual(PrintMatStyle.museumMat.shortZh, "Mat")
         XCTAssertEqual(SuperSnapRollFormat.roll36.shortLabel, "36 EXP")
-        XCTAssertEqual(ScreenOrientationMode.landscape.shortBadge, "Landscape")
+        XCTAssertEqual(ScreenOrientationMode.auto.shortBadge, "Pro")
+        XCTAssertEqual(ScreenOrientationMode.standard.shortBadge, "Standard")
+        XCTAssertEqual(ScreenOrientationMode.portrait.shortBadge, "Locked")
         XCTAssertEqual(monoStock.displayName, "Bare Mono 125")
         XCTAssertEqual(streetStock.displayName, "Reportage 400")
         XCTAssertEqual(infraStock.displayName, "Infrared 400")

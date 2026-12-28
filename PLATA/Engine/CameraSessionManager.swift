@@ -165,6 +165,7 @@ final class CameraSessionManager: NSObject, ObservableObject {
     private nonisolated(unsafe) var isFrontCameraUnsafe: Bool = false
     private nonisolated(unsafe) var activeInterfaceOrientation: UIInterfaceOrientation = .portrait
     private nonisolated(unsafe) var activeRotationAngle: CGFloat = 90
+    private nonisolated(unsafe) var physicalCaptureOrientation: UIInterfaceOrientation? = nil
     private nonisolated(unsafe) var lastTelemetryTimestamp: CFTimeInterval = 0
     private nonisolated(unsafe) var lastTvMeterTimestamp: CFTimeInterval = 0
     /// Single-writer exposure control state: mutated EXCLUSIVELY on `sessionQueue`, read via atomic snapshot
@@ -1182,6 +1183,14 @@ final class CameraSessionManager: NSObject, ObservableObject {
 
     /// Synchronizes both live Metal video feed and still photo output rotation with the active UI orientation
     /// for both rear and front cameras so Portrait and Landscape orientations stay 100% upright.
+    /// Records physical gravity orientation for `photoOutput` ONLY in Standard (portrait-skeleton) mode,
+    /// leaving `videoOutput` preview locked to portrait while keeping saved JPEG/DNG upright.
+    func setPhysicalCaptureOrientation(_ orientation: UIInterfaceOrientation?) {
+        sessionQueue.async { [weak self] in
+            self?.physicalCaptureOrientation = orientation
+        }
+    }
+
     func updateInterfaceOrientation(_ orientation: UIInterfaceOrientation) {
         switch orientation {
         case .portrait, .portraitUpsideDown, .landscapeRight, .landscapeLeft:
@@ -1838,7 +1847,9 @@ final class CameraSessionManager: NSObject, ObservableObject {
                     continuation.resume(returning: nil)
                     return
                 }
-                let captureAngle = self.activeRotationAngle
+                let captureAngle = self.physicalCaptureOrientation.map {
+                    Self.videoRotationAngle(for: $0, isFrontCamera: self.isFrontCameraUnsafe)
+                } ?? self.activeRotationAngle
                 do {
                     try PlataObjCExceptionGuard.setVideoRotationAngle(captureAngle, on: conn)
                 } catch {

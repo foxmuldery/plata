@@ -752,7 +752,7 @@ fun DiagnosticsSheet(
                         )
                         PanelHairline()
 
-                        // Shooting Orientation 3-Way CNC Selector
+                        // Landscape Mode 3-Way CNC Selector (不变 / 标准 / 进阶)
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -760,7 +760,7 @@ fun DiagnosticsSheet(
                             verticalArrangement = Arrangement.spacedBy(9.dp)
                         ) {
                             Text(
-                                text = tr("拍摄方向"),
+                                text = tr("横屏"),
                                 color = Color.White,
                                 fontSize = 13.5.sp,
                                 fontWeight = FontWeight.SemiBold
@@ -773,11 +773,15 @@ fun DiagnosticsSheet(
                                 horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
                                 val labels = mapOf(
-                                    ScreenOrientationMode.AUTO to tr("自动"),
-                                    ScreenOrientationMode.PORTRAIT to tr("竖屏"),
-                                    ScreenOrientationMode.LANDSCAPE to tr("横屏")
+                                    ScreenOrientationMode.PORTRAIT to tr("不变"),
+                                    ScreenOrientationMode.STANDARD to tr("标准"),
+                                    ScreenOrientationMode.AUTO to tr("进阶")
                                 )
-                                ScreenOrientationMode.entries.forEach { mode ->
+                                listOf(
+                                    ScreenOrientationMode.PORTRAIT,
+                                    ScreenOrientationMode.STANDARD,
+                                    ScreenOrientationMode.AUTO
+                                ).forEach { mode ->
                                     val isSel = screenOrientationMode == mode
                                     Row(
                                         modifier = Modifier
@@ -824,6 +828,12 @@ fun DiagnosticsSheet(
                                     }
                                 }
                             }
+                            Text(
+                                text = tr(screenOrientationMode.labelZh),
+                                color = PlataColors.TextMuted,
+                                fontSize = 11.sp,
+                                lineHeight = 15.sp
+                            )
                         }
 
                         PanelHairline()

@@ -18,7 +18,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.util.UUID
 
-class RecipeRepository(context: Context) {
+class RecipeRepository(private val context: Context) {
 
     private val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
@@ -216,10 +216,17 @@ class RecipeRepository(context: Context) {
     }
 
     fun loadScreenOrientationMode(): com.plata.darkroom.model.ScreenOrientationMode {
-        val raw = prefs.getString(KEY_SCREEN_ORIENTATION, com.plata.darkroom.model.ScreenOrientationMode.AUTO.name)
-            ?: com.plata.darkroom.model.ScreenOrientationMode.AUTO.name
+        val defaultMode = if (context.resources.configuration.smallestScreenWidthDp >= 600) {
+            com.plata.darkroom.model.ScreenOrientationMode.AUTO
+        } else {
+            com.plata.darkroom.model.ScreenOrientationMode.STANDARD
+        }
+        val raw = prefs.getString(KEY_SCREEN_ORIENTATION, null) ?: return defaultMode
+        if (raw == "LANDSCAPE") {
+            return com.plata.darkroom.model.ScreenOrientationMode.AUTO
+        }
         return runCatching { com.plata.darkroom.model.ScreenOrientationMode.valueOf(raw) }
-            .getOrDefault(com.plata.darkroom.model.ScreenOrientationMode.AUTO)
+            .getOrDefault(defaultMode)
     }
 
     fun saveScreenOrientationMode(mode: com.plata.darkroom.model.ScreenOrientationMode) {

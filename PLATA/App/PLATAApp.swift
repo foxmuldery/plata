@@ -20,13 +20,11 @@ final class OrientationController {
             }
             let targetMask: UIInterfaceOrientationMask?
             switch mode {
-            case .portrait:
+            case .portrait, .standard:
                 targetMask = .portrait
-            case .landscape:
-                targetMask = .landscapeRight
             case .auto:
                 if snapAutoToDevice {
-                    // When switching back to AUTO (e.g., from LANDSCAPE lock), immediately snap to how the phone is held
+                    // When switching into 进阶 (AUTO), immediately snap to how the phone is held
                     switch UIDevice.current.orientation {
                     case .landscapeLeft:
                         targetMask = .landscapeRight
@@ -53,6 +51,23 @@ final class OrientationController {
             }
         }
     }
+
+    #if DEBUG
+    func forceLandscapeForDebug() {
+        supportedMask = [.landscapeLeft, .landscapeRight]
+        for scene in UIApplication.shared.connectedScenes {
+            guard let windowScene = scene as? UIWindowScene else { continue }
+            for window in windowScene.windows {
+                var vc = window.rootViewController
+                while let current = vc {
+                    current.setNeedsUpdateOfSupportedInterfaceOrientations()
+                    vc = current.presentedViewController
+                }
+            }
+            windowScene.requestGeometryUpdate(UIWindowScene.GeometryPreferences.iOS(interfaceOrientations: .landscapeRight)) { _ in }
+        }
+    }
+    #endif
 }
 
 final class PLATAAppDelegate: NSObject, UIApplicationDelegate {
@@ -197,7 +212,7 @@ struct PLATAApp: App {
                     PlataL10n.shared.refreshSystemLanguage()
                     #if DEBUG
                     if ProcessInfo.processInfo.environment["PLATA_LAUNCH_LANDSCAPE"] == "1" {
-                        OrientationController.shared.apply(.landscape)
+                        OrientationController.shared.forceLandscapeForDebug()
                     } else if ProcessInfo.processInfo.environment["PLATA_LAUNCH_PORTRAIT"] == "1" {
                         OrientationController.shared.apply(.portrait)
                     } else {
@@ -268,7 +283,7 @@ struct PLATAApp: App {
                     PlataL10n.shared.language = lang
                 }
                 if ProcessInfo.processInfo.environment["PLATA_LAUNCH_LANDSCAPE"] == "1" {
-                    OrientationController.shared.apply(.landscape)
+                    OrientationController.shared.forceLandscapeForDebug()
                 } else if ProcessInfo.processInfo.environment["PLATA_LAUNCH_PORTRAIT"] == "1" {
                     OrientationController.shared.apply(.portrait)
                 }

@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import android.graphics.SurfaceTexture
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -156,6 +157,7 @@ fun CameraScreen(
     flashMode: CameraFlashMode,
     selfTimerMode: SelfTimerMode,
     selfTimerRemaining: Int,
+    iconRotationDeg: Float = 0f,
     horizonLevelEnabled: Boolean,
     horizonRollDegrees: () -> Float,
     onCameraMenuChange: (Boolean) -> Unit,
@@ -238,6 +240,15 @@ fun CameraScreen(
     onGpuRendererDetected: (String) -> Unit
 ) {
     var showCameraModeSelector by remember { mutableStateOf(false) }
+    var unwrappedIconRotation by remember { mutableFloatStateOf(iconRotationDeg) }
+    LaunchedEffect(iconRotationDeg) {
+        unwrappedIconRotation = com.plata.darkroom.model.shortestIconRotationTarget(unwrappedIconRotation, iconRotationDeg)
+    }
+    val animatedIconRotation by animateFloatAsState(
+        targetValue = unwrappedIconRotation,
+        animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
+        label = "portraitIconRotation"
+    )
     @Composable
     fun FinderMenu() {
         DropdownMenu(expanded = showCameraModeSelector, onDismissRequest = { showCameraModeSelector = false }) {
@@ -417,7 +428,8 @@ fun CameraScreen(
                                     fontSize = 11.5.sp,
                                     fontWeight = FontWeight.Black,
                                     fontFamily = FontFamily.Monospace,
-                                    maxLines = 1
+                                    maxLines = 1,
+                                    modifier = Modifier.graphicsLayer { rotationZ = animatedIconRotation }
                                 )
                             }
 
@@ -442,7 +454,7 @@ fun CameraScreen(
                                     imageVector = flashIcon,
                                     contentDescription = tr("闪光灯"),
                                     tint = darkInk.copy(alpha = if (isFrontCamera) 0.30f else if (flashMode == CameraFlashMode.OFF) 0.52f else 0.96f),
-                                    modifier = Modifier.size(16.dp)
+                                    modifier = Modifier.size(16.dp).graphicsLayer { rotationZ = animatedIconRotation }
                                 )
                             }
 
@@ -456,9 +468,14 @@ fun CameraScreen(
                                 }
                             ) {
                                 if (selfTimerMode == SelfTimerMode.OFF) {
-                                    SelfTimerVectorIcon(tint = darkInk.copy(alpha = 0.64f), size = 15.dp)
+                                    Box(modifier = Modifier.graphicsLayer { rotationZ = animatedIconRotation }) {
+                                        SelfTimerVectorIcon(tint = darkInk.copy(alpha = 0.64f), size = 15.dp)
+                                    }
                                 } else {
-                                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Column(
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        modifier = Modifier.graphicsLayer { rotationZ = animatedIconRotation }
+                                    ) {
                                         SelfTimerVectorIcon(tint = darkInk, size = 11.dp)
                                         Text(
                                             text = selfTimerMode.shortLabel,
@@ -508,7 +525,8 @@ fun CameraScreen(
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.Black,
                                     fontFamily = FontFamily.Monospace,
-                                    maxLines = 1
+                                    maxLines = 1,
+                                    modifier = Modifier.graphicsLayer { rotationZ = animatedIconRotation }
                                 )
                             }
 
@@ -1065,7 +1083,8 @@ fun CameraScreen(
                 // Right: Engraved utility trio ([QuickSnap Aperture] [Sliders] [Info] — 1:1 with iOS)
                 CameraPlateControls(
                     darkEngraving, audio, isEvVernierOpen, hasActiveProOverride, hasUpdateAvailable,
-                    onOpenQuickSnap, onOpenSuperSnap, ::toggleEvVernier, onOpenDiagnostics
+                    onOpenQuickSnap, onOpenSuperSnap, ::toggleEvVernier, onOpenDiagnostics,
+                    iconRotationDeg = animatedIconRotation
                 )
             }
         }
@@ -1190,7 +1209,7 @@ fun CameraScreen(
                 if (selfTimerRemaining > 0) {
                     SelfTimerCountdownBadge(
                         remaining = selfTimerRemaining,
-                        modifier = Modifier.align(Alignment.Center)
+                        modifier = Modifier.align(Alignment.Center).graphicsLayer { rotationZ = animatedIconRotation }
                     )
                 }
 
@@ -1456,12 +1475,14 @@ fun CameraScreen(
                                     pulseActive = printQuickPulseActive,
                                     audio = audio,
                                     onOpenPrintRoom = onOpenPrintRoom,
-                                    onOpenDarkroom = onOpenDarkroom
+                                    onOpenDarkroom = onOpenDarkroom,
+                                    modifier = Modifier.graphicsLayer { rotationZ = animatedIconRotation }
                                 )
                                 CameraSelfieFlipButton(
                                     isFrontCamera = isFrontCamera,
                                     audio = audio,
-                                    onTap = onToggleCameraPosition
+                                    onTap = onToggleCameraPosition,
+                                    modifier = Modifier.graphicsLayer { rotationZ = animatedIconRotation }
                                 )
                             }
                         }
@@ -1473,7 +1494,7 @@ fun CameraScreen(
                             audio = audio,
                             onOpenPrintRoom = onOpenPrintRoom,
                             onOpenDarkroom = onOpenDarkroom,
-                            modifier = Modifier.align(Alignment.CenterStart)
+                            modifier = Modifier.align(Alignment.CenterStart).graphicsLayer { rotationZ = animatedIconRotation }
                         )
 
                         val builtInFilmsPortrait = remember(recipes) { recipes.filter { !it.isCustom } }
@@ -1518,7 +1539,7 @@ fun CameraScreen(
                             isFrontCamera = isFrontCamera,
                             audio = audio,
                             onTap = onToggleCameraPosition,
-                            modifier = Modifier.align(Alignment.CenterEnd)
+                            modifier = Modifier.align(Alignment.CenterEnd).graphicsLayer { rotationZ = animatedIconRotation }
                         )
                     }
                 }
@@ -1782,7 +1803,8 @@ private fun CameraPlateControls(
     toggleEvVernier: () -> Unit,
     onOpenDiagnostics: () -> Unit,
     isFrontCamera: Boolean = false,
-    switchCamera: (() -> Unit)? = null
+    switchCamera: (() -> Unit)? = null,
+    iconRotationDeg: Float = 0f
 ) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -1801,10 +1823,12 @@ private fun CameraPlateControls(
                 ),
             contentAlignment = Alignment.Center
         ) {
-            QuickSnapApertureIcon(
-                tint = darkEngraving,
-                size = 16.5.dp
-            )
+            Box(modifier = Modifier.graphicsLayer { rotationZ = iconRotationDeg }) {
+                QuickSnapApertureIcon(
+                    tint = darkEngraving,
+                    size = 16.5.dp
+                )
+            }
         }
 
         if (switchCamera != null) {
@@ -1819,10 +1843,12 @@ private fun CameraPlateControls(
                     },
                 contentAlignment = Alignment.Center
             ) {
-                CameraSelfieFlipIcon(
-                    tint = if (isFrontCamera) PlataMaterialColors.CrimsonAccent else darkEngraving,
-                    size = 18.dp
-                )
+                Box(modifier = Modifier.graphicsLayer { rotationZ = iconRotationDeg }) {
+                    CameraSelfieFlipIcon(
+                        tint = if (isFrontCamera) PlataMaterialColors.CrimsonAccent else darkEngraving,
+                        size = 18.dp
+                    )
+                }
             }
 
         }
@@ -1835,10 +1861,12 @@ private fun CameraPlateControls(
                 .clickable(onClickLabel = tr("展开曝光补偿与高阶拍摄工具"), onClick = toggleEvVernier),
             contentAlignment = Alignment.Center
         ) {
-            ProToolsSlidersIcon(
-                tint = if (isEvVernierOpen || hasActiveProOverride) PlataMaterialColors.CrimsonAccent else darkEngraving,
-                size = 15.5.dp
-            )
+            Box(modifier = Modifier.graphicsLayer { rotationZ = iconRotationDeg }) {
+                ProToolsSlidersIcon(
+                    tint = if (isEvVernierOpen || hasActiveProOverride) PlataMaterialColors.CrimsonAccent else darkEngraving,
+                    size = 15.5.dp
+                )
+            }
             if (hasActiveProOverride && !isEvVernierOpen) {
                 Box(
                     modifier = Modifier
@@ -1864,7 +1892,7 @@ private fun CameraPlateControls(
                 Icons.Outlined.Info,
                 contentDescription = if (switchCamera == null) tr("设置") else tr("设置与诊断"),
                 tint = if (switchCamera == null && hasUpdateAvailable) PlataMaterialColors.CrimsonAccent else darkEngraving.copy(alpha = 0.88f),
-                modifier = Modifier.size(if (switchCamera == null) 15.dp else 16.dp)
+                modifier = Modifier.size(if (switchCamera == null) 15.dp else 16.dp).graphicsLayer { rotationZ = iconRotationDeg }
             )
             if (hasUpdateAvailable) {
                 Box(

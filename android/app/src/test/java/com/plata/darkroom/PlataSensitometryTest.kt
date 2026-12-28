@@ -403,9 +403,19 @@ class PlataSensitometryTest {
 
     @Test
     fun v150ScreenOrientationModesAndCameraRotationMath() {
+        assertEquals(ScreenOrientationMode.STANDARD, ScreenOrientationMode.PORTRAIT.next())
+        assertEquals(ScreenOrientationMode.AUTO, ScreenOrientationMode.STANDARD.next())
         assertEquals(ScreenOrientationMode.PORTRAIT, ScreenOrientationMode.AUTO.next())
-        assertEquals(ScreenOrientationMode.LANDSCAPE, ScreenOrientationMode.PORTRAIT.next())
-        assertEquals(ScreenOrientationMode.AUTO, ScreenOrientationMode.LANDSCAPE.next())
+
+        // Verify portrait icon gravity rotation mapping & shortest-arc interpolation
+        assertEquals(0f, com.plata.darkroom.model.iconRotationFromPhysicalDisplayDeg(null), 0.001f)
+        assertEquals(0f, com.plata.darkroom.model.iconRotationFromPhysicalDisplayDeg(0), 0.001f)
+        assertEquals(90f, com.plata.darkroom.model.iconRotationFromPhysicalDisplayDeg(90), 0.001f)
+        assertEquals(-90f, com.plata.darkroom.model.iconRotationFromPhysicalDisplayDeg(270), 0.001f)
+        assertEquals(180f, com.plata.darkroom.model.iconRotationFromPhysicalDisplayDeg(180), 0.001f)
+        assertEquals(0f, com.plata.darkroom.model.shortestIconRotationTarget(-90f, 0f), 0.001f)
+        assertEquals(270f, com.plata.darkroom.model.shortestIconRotationTarget(180f, -90f), 0.001f)
+        assertEquals(-180f, com.plata.darkroom.model.shortestIconRotationTarget(-90f, 180f), 0.001f)
 
         // Verify back-camera effective JPEG/DNG orientation for 90° native sensor across all display rotations
         val sensor = 90

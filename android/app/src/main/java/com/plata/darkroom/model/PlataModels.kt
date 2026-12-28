@@ -812,20 +812,39 @@ enum class DodgeBurnAction(
     DODGE("减光", 1f)
 }
 
-/** User-selectable interface orientation mode for both Camera and Darkroom screens. */
+/**
+ * User-selectable landscape behavior mode for Camera & Darkroom:
+ * - [PORTRAIT] ("不变"): locked portrait skeleton, icons/text stay 0°.
+ * - [STANDARD] ("标准"): locked portrait skeleton, icons/labels rotate in place with gravity (slab phone default).
+ * - [AUTO] ("进阶"): dedicated landscape camera layout when rotated/unfolded (foldable/tablet default).
+ */
 enum class ScreenOrientationMode(
     val code: String,
     val shortBadge: String,
     val labelZh: String
 ) {
-    AUTO("AUTO", "自动旋转", "自动适配横屏/竖屏（相机与暗房均带专属横屏版面）"),
-    PORTRAIT("PORTRAIT", "仅竖屏", "锁定竖屏操作（经典单手竖持）"),
-    LANDSCAPE("LANDSCAPE", "仅横屏", "锁定横屏操作（横持旁轴相机与宽幅暗房台）");
+    PORTRAIT("PORTRAIT", "不变", "锁定竖屏，按键与文字都不随手机旋转"),
+    STANDARD("STANDARD", "标准", "保持竖版按键位置，横持时图标与文字转正"),
+    AUTO("AUTO", "进阶", "横持或展开时切换为独立横向相机界面");
 
     fun next(): ScreenOrientationMode {
         val all = entries
         return all[(all.indexOf(this) + 1) % all.size]
     }
+}
+
+/** Maps stabilized CCW Display rotation degrees (0/90/180/270) to upright portrait icon rotationZ degrees. */
+fun iconRotationFromPhysicalDisplayDeg(physicalDisplayDeg: Int?): Float = when (physicalDisplayDeg) {
+    90 -> 90f
+    270 -> -90f
+    180 -> 180f
+    else -> 0f
+}
+
+/** Computes the shortest-arc unwrapped target rotation angle from [currentDeg] to [targetDeg] (avoids 270° spins). */
+fun shortestIconRotationTarget(currentDeg: Float, targetDeg: Float): Float {
+    val delta = ((((targetDeg - currentDeg) % 360f) + 540f) % 360f) - 180f
+    return currentDeg + delta
 }
 
 /** Mechanical self-timer delay modes including 30s accessibility & tripod long self-timer. */

@@ -71,6 +71,61 @@ struct CameraScreenView: View {
     @State private var latestMiniThumb: UIImage?
     @State private var restoredThumbnailID: String?
     @State private var isLandscapeLayout: Bool = false
+    @State private var physicalDeviceOrientation: UIDeviceOrientation = .portrait
+    @State private var unwrappedIconRotation: Double = 0
+    @State private var didBeginOrientationNotifications: Bool = false
+
+    private var portraitIconRotation: Double {
+        (opticalPrefs.screenOrientationMode == .standard && !isLandscapeLayout) ? unwrappedIconRotation : 0
+    }
+
+    private func shortestRotationTarget(from current: Double, to target: Double) -> Double {
+        let mod = (target - current).truncatingRemainder(dividingBy: 360.0)
+        let delta = ((mod + 540.0).truncatingRemainder(dividingBy: 360.0)) - 180.0
+        return current + delta
+    }
+
+    private func syncGravityIconRotation() {
+        guard opticalPrefs.screenOrientationMode == .standard, !isLandscapeLayout else {
+            camera.setPhysicalCaptureOrientation(nil)
+            if unwrappedIconRotation != 0 {
+                withAnimation(.easeInOut(duration: 0.22)) {
+                    unwrappedIconRotation = shortestRotationTarget(from: unwrappedIconRotation, to: 0)
+                }
+            }
+            return
+        }
+        let dev = UIDevice.current.orientation
+        switch dev {
+        case .landscapeLeft:
+            physicalDeviceOrientation = .landscapeLeft
+            camera.setPhysicalCaptureOrientation(.landscapeRight)
+            withAnimation(.easeInOut(duration: 0.22)) {
+                unwrappedIconRotation = shortestRotationTarget(from: unwrappedIconRotation, to: 90)
+            }
+        case .landscapeRight:
+            physicalDeviceOrientation = .landscapeRight
+            camera.setPhysicalCaptureOrientation(.landscapeLeft)
+            withAnimation(.easeInOut(duration: 0.22)) {
+                unwrappedIconRotation = shortestRotationTarget(from: unwrappedIconRotation, to: -90)
+            }
+        case .portraitUpsideDown:
+            physicalDeviceOrientation = .portraitUpsideDown
+            camera.setPhysicalCaptureOrientation(.portraitUpsideDown)
+            withAnimation(.easeInOut(duration: 0.22)) {
+                unwrappedIconRotation = shortestRotationTarget(from: unwrappedIconRotation, to: 180)
+            }
+        case .portrait:
+            physicalDeviceOrientation = .portrait
+            camera.setPhysicalCaptureOrientation(.portrait)
+            withAnimation(.easeInOut(duration: 0.22)) {
+                unwrappedIconRotation = shortestRotationTarget(from: unwrappedIconRotation, to: 0)
+            }
+        default:
+            // Ignore .faceUp / .faceDown / .unknown to preserve the last settled upright angle.
+            break
+        }
+    }
 
     @State private var isEVVernierOpen: Bool = false
     @State private var savedFreeMemorySnapshot: CameraMemoryPreset? = nil
@@ -255,7 +310,12 @@ struct CameraScreenView: View {
             .background(Color.black.ignoresSafeArea())
             .onAppear {
                 isLandscapeLayout = isLandscape
+                if !didBeginOrientationNotifications {
+                    UIDevice.current.beginGeneratingDeviceOrientationNotifications()
+                    didBeginOrientationNotifications = true
+                }
                 syncCameraOrientation()
+                syncGravityIconRotation()
                 camera.onHardwareFilmIndexSelected = { idx in
                     let builtIns = FilmStock.builtInStocks
                     guard idx >= 0, idx < builtIns.count else { return }
@@ -348,7 +408,11 @@ struct CameraScreenView: View {
                 if !isOpen {
                     OrientationController.shared.apply(opticalPrefs.screenOrientationMode, snapAutoToDevice: false)
                     syncCameraOrientation()
+                    syncGravityIconRotation()
                 }
+            }
+            .onChange(of: opticalPrefs.screenOrientationMode) { _, _ in
+                syncGravityIconRotation()
             }
             .onChange(of: canResumeCamera) { _, canResume in
                 if canResume { camera.ensureRunning() }
@@ -380,8 +444,14 @@ struct CameraScreenView: View {
             }
             .onReceive(NotificationCenter.default.publisher(for: UIDevice.orientationDidChangeNotification)) { _ in
                 syncCameraOrientation()
+                syncGravityIconRotation()
             }
             .onDisappear {
+                if didBeginOrientationNotifications {
+                    UIDevice.current.endGeneratingDeviceOrientationNotifications()
+                    didBeginOrientationNotifications = false
+                }
+                camera.setPhysicalCaptureOrientation(nil)
                 cancelEditorLoad()
                 cancelSelfTimer(silent: true)
                 clearFocusReticle()
@@ -801,6 +871,7 @@ struct CameraScreenView: View {
                                     ? PlataColors.crimsonAccent
                                     : darkEngraving
                             )
+                            .rotationEffect(.degrees(portraitIconRotation))
                             .frame(width: 34, height: 34)
                             .background(
                                 RoundedRectangle(cornerRadius: 6.5, style: .continuous)
@@ -827,6 +898,7 @@ struct CameraScreenView: View {
                     Image(systemName: "info.circle")
                         .font(.system(size: 14.5, weight: .medium))
                         .foregroundStyle(darkEngraving.opacity(0.88))
+                        .rotationEffect(.degrees(portraitIconRotation))
                         .frame(minWidth: 44, minHeight: 44)
                         .contentShape(Rectangle())
                 }
@@ -977,6 +1049,7 @@ struct CameraScreenView: View {
                                     ? PlataColors.crimsonAccent
                                     : darkEngraving
                             )
+                            .rotationEffect(.degrees(portraitIconRotation))
                             .frame(width: 34, height: 34)
                             .background(
                                 RoundedRectangle(cornerRadius: 6.5, style: .continuous)
@@ -1003,6 +1076,7 @@ struct CameraScreenView: View {
                     Image(systemName: "info.circle")
                         .font(.system(size: 14.5, weight: .medium))
                         .foregroundStyle(darkEngraving.opacity(0.88))
+                        .rotationEffect(.degrees(portraitIconRotation))
                         .frame(minWidth: 44, minHeight: 44)
                         .contentShape(Rectangle())
                 }
@@ -1151,6 +1225,7 @@ struct CameraScreenView: View {
                                     .foregroundStyle(PlataColors.satinSilverMid)
                             }
                         }
+                        .rotationEffect(.degrees(portraitIconRotation))
                         .allowsHitTesting(false)
                         .transition(.scale(scale: 0.85).combined(with: .opacity))
                     }
@@ -1378,11 +1453,13 @@ struct CameraScreenView: View {
                         onOpenPrintRoom: { openLatestEditor(printRoom: true) },
                         onOpenDarkroom: { openLatestEditor(printRoom: false) }
                     )
+                    .rotationEffect(.degrees(portraitIconRotation))
 
                     let selfieButton = CameraSelfieFlipButton(isFrontCamera: camera.isFrontCamera) {
                         camera.toggleCameraPosition()
                         showStatus(camera.isFrontCamera ? l10n.tr("前置自拍镜头") : l10n.tr("后置光学镜头"))
                     }
+                    .rotationEffect(.degrees(portraitIconRotation))
 
                     let memoWindow = VintageFilmMemoWindow(
                         stockCode: recipeStore.selectedStock.code,
@@ -1458,6 +1535,7 @@ struct CameraScreenView: View {
                     Text(effectiveFormat.rawValue)
                         .font(.system(size: 11.5, weight: .black, design: .monospaced))
                         .monospacedDigit()
+                        .rotationEffect(.degrees(portraitIconRotation))
                 }
             }
             .buttonStyle(MachinedButtonStyle(pressedScale: 0.94, pressTravelY: 0.7))
@@ -1483,6 +1561,7 @@ struct CameraScreenView: View {
                         Image(systemName: camera.isFlashSupported ? camera.flashMode.sfSymbolName : "bolt.slash.fill")
                             .font(.system(size: 14.5, weight: .bold))
                             .opacity(camera.isFlashSupported ? (camera.flashMode == .off ? 0.55 : 0.96) : 0.32)
+                            .rotationEffect(.degrees(portraitIconRotation))
                     }
                 }
             }
@@ -1508,6 +1587,7 @@ struct CameraScreenView: View {
                         Image(systemName: "timer")
                             .font(.system(size: 14.5, weight: .bold))
                             .opacity(0.65)
+                            .rotationEffect(.degrees(portraitIconRotation))
                     } else {
                         VStack(spacing: 0.5) {
                             Image(systemName: "timer")
@@ -1516,6 +1596,7 @@ struct CameraScreenView: View {
                                 .font(.system(size: 8.2, weight: .black, design: .monospaced))
                                 .monospacedDigit()
                         }
+                        .rotationEffect(.degrees(portraitIconRotation))
                     }
                 }
             }
@@ -1539,6 +1620,7 @@ struct CameraScreenView: View {
                     .font(.system(size: 12.0, weight: .black, design: .monospaced))
                     .monospacedDigit()
                     .opacity(isMemoryActive ? 1.0 : 0.62)
+                    .rotationEffect(.degrees(portraitIconRotation))
             }
             .contentShape(Rectangle())
             .onTapGesture {
@@ -2039,6 +2121,7 @@ struct CameraScreenView: View {
             Image(systemName: "camera.aperture")
                 .font(.system(size: 14.5, weight: .semibold))
                 .foregroundStyle(ink)
+                .rotationEffect(.degrees(portraitIconRotation))
                 .frame(width: 44, height: 44)
                 .contentShape(Rectangle())
         }
@@ -2230,10 +2313,13 @@ struct CameraScreenView: View {
 
         let stock = quickSnap ? quickSnapStock : recipeStore.selectedStock
         let filter: OpticalColorFilter = quickSnap ? .off : activeFilter
+        let isCaptureLandscape = isLandscapeLayout ||
+            (opticalPrefs.screenOrientationMode == .standard &&
+                (physicalDeviceOrientation == .landscapeLeft || physicalDeviceOrientation == .landscapeRight))
         let format = CameraSessionManager.resolveCaptureFormat(
             baseFormat: activeFormat,
             isQuickSnap: quickSnap,
-            interfaceIsLandscape: isLandscapeLayout
+            interfaceIsLandscape: isCaptureLandscape
         )
         let maxAutoGain = opticalPrefs.activeMaxAutoGain
         let useSpectral = opticalPrefs.spectralEngineEnabled

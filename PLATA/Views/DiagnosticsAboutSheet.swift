@@ -463,21 +463,27 @@ struct DiagnosticsAboutSheet: View {
 
             panelDivider
 
-            // Retained #2: Orientation detent selector (自动 / 竖屏 / 横屏)
-            HStack(spacing: 10) {
-                Text(l10n.tr("拍摄方向"))
-                    .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(PlataColors.engravedLabel)
+            // Landscape mode 3-way detent selector (不变 / 标准 / 进阶)
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(spacing: 10) {
+                    Text(l10n.tr("横屏"))
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(PlataColors.engravedLabel)
 
-                Spacer(minLength: 8)
+                    Spacer(minLength: 8)
 
-                HStack(spacing: 2) {
-                    orientationDetentKey(mode: .auto, label: l10n.tr("自动"))
-                    orientationDetentKey(mode: .portrait, label: l10n.tr("竖屏"))
-                    orientationDetentKey(mode: .landscape, label: l10n.tr("横屏"))
+                    HStack(spacing: 2) {
+                        orientationDetentKey(mode: .portrait, label: l10n.tr("不变"))
+                        orientationDetentKey(mode: .standard, label: l10n.tr("标准"))
+                        orientationDetentKey(mode: .auto, label: l10n.tr("进阶"))
+                    }
+                    .padding(2.5)
+                    .cncRecessedWell(cornerRadius: 8)
                 }
-                .padding(2.5)
-                .cncRecessedWell(cornerRadius: 8)
+                Text(opticalPrefs.screenOrientationMode.localizedTitle)
+                    .font(.system(size: 11))
+                    .foregroundStyle(PlataColors.dimEngraving)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 12)
