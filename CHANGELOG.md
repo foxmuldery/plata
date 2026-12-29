@@ -2,6 +2,28 @@
 
 > 记录 Ag47（iOS / Android / 官网）已合入主干（`main`）及正式发版的核心功能与稳定性修复。
 
+## [iOS 1.0.4 (Build 78) · Android v2.9.55 (Build 98) 独立审计 17/17 全清发版] - 2026-12-29（`3ac4fce`、`dca728a`、`1b45fc4` · Tag `android-v2.9.55-b98` · 官方单轨 OTA + 官网 + App Store 先传后撤重提）
+
+### 全量收口独立代码评估（基准 `7108ba3`）全部 4 项 P1、11 项 P2 与 2 项 P3 问题，重点加固底片资产保护、大图解码内存与宽限期续租
+
+- **4 项 P1 严重问题（`3ac4fce`）**
+  - `AG47-01`（双端满库全星标保护）：[NegativeVault.swift](file:///Users/tusun/Downloads/plata/PLATA/Models/NegativeVault.swift) 不再兜底淘汰最旧星标底片，且 [CameraScreenView.swift](file:///Users/tusun/Downloads/plata/PLATA/Views/CameraScreenView.swift) 仍将新拍成片（及可选原片/DNG）保存至系统相册并明示状态；[NegativeStorage.kt](file:///Users/tusun/Downloads/plata/android/app/src/main/java/com/plata/darkroom/data/NegativeStorage.kt) 排除星标项与刚提交的新片（`protectedFileName`），两端旧星标与新拍结果均有明确安全路径。
+  - `AG47-02`（iOS 配方卡识别防 OOM/卡顿）：[RecipeShareAndImportSheets.swift](file:///Users/tusun/Downloads/plata/PLATA/Views/RecipeShareAndImportSheets.swift) 将读图、50 MB 上限、2048px `ImageIO` 下采样及解码全部移至后台 `Task.detached` 并支持取消。
+  - `AG47-03`（Android 星标持久化与串行安全）：[NegativeStorage.kt](file:///Users/tusun/Downloads/plata/android/app/src/main/java/com/plata/darkroom/data/NegativeStorage.kt) 新增 `setStarredCheckedInDir` 并通过 `coordinator.runSerialized` 串行化星标/删除/淘汰；[MainActivity.kt](file:///Users/tusun/Downloads/plata/android/app/src/main/java/com/plata/darkroom/MainActivity.kt) 写入失败时不再假报成功。
+  - `AG47-04`（Android 直装版 `GRACE_EXPIRED` 续租）：[MainActivity.kt](file:///Users/tusun/Downloads/plata/android/app/src/main/java/com/plata/darkroom/MainActivity.kt) `ON_RESUME` 允许宽限期过期且持有合法历史授权的用户回到前台自动静默续租。
+  - 回归单测：[NegativeStorageDeleteTest.kt](file:///Users/tusun/Downloads/plata/android/app/src/test/java/com/plata/darkroom/data/NegativeStorageDeleteTest.kt) 新增满库全星标保护与星标写盘失败 2 条单测。
+- **11 项 P2 + 2 项 P3 问题（`dca728a`）**
+  - `AG47-05..10`：Android 删片 `isDeletingNegative` 门禁与目录强制刷新；iOS `CIRAWFilter` 失败回退标签降级为 `OPTICAL-FALLBACK` 及 `website/support.html` `sRGB 8-bit` 口径修正；Android `RecipeShareSheet` 显影失败改用深色 `CONTACT PRINT` 占位（禁回退彩色原图）；iOS 导出试印按开始快照结算；双端手动诊断报告默认脱敏且移除用户配方名；`AndroidManifest.xml` 补齐 `ag47://recipe` 深链。
+  - `AG47-11..12`：双端 `plata_l10n_9lang.json` 补齐 18 条 19 语种译文（iOS `1017` / Android `1020` 键，`ja` 零泄漏），[PlataOtaDownloadService.kt](file:///Users/tusun/Downloads/plata/android/app/src/main/java/com/plata/darkroom/updater/PlataOtaDownloadService.kt) 全部状态与通知实现 19 语种本地化。
+  - `AG47-13..15`：[publish_android_ota.sh](file:///Users/tusun/Downloads/plata/scripts/publish_android_ota.sh) 恢复草稿亦强制跑 `notesI18n verify` 并拒绝生产 `--track free`；[sync_profiles_and_upload.py](file:///Users/tusun/Downloads/plata/scripts/sync_profiles_and_upload.py) 删旧 profile 前先校验 Bundle ID `APP_GROUPS` 能力并断言 2 处替换锚点。
+  - `AG47-16..17`：[README.md](file:///Users/tusun/Downloads/plata/README.md) 更新为现行 8 卷 / 7 档滤镜 / 5 次试印 / `Ag47+`；[PlataEngineTests.swift](file:///Users/tusun/Downloads/plata/PLATATests/PlataEngineTests.swift) 改为遍历实际 `FilmStock.builtInStocks`（覆盖 `instant_600` / `frost_100`）。
+- **验证门禁与线上产物**
+  - 预发测试：iOS `PLATATests` **`123/123 PASS`**（`0` 失败）、Android 三风味单测 **`525/525 PASS`**（`175/175/175`，`0` 失败）、`scripts/test_delivery.py` **`7/7 PASS`**、双端词典校验通过。
+  - **Android 官方单轨 `pro` OTA `v2.9.55 (Build 98)`**（Tag `android-v2.9.55-b98`，GitHub `Latest`，耗时 `9m23s`）：`Ag47-Android-v2.9.55-Build98.apk`（`16,569,801 B`，SHA-256 `13f4fa2750fb3c19aa27bc02950cd0402f1e7a300cc0094763f278e23fd752b8`，Manifest `a1515c700ac79c178401d028faee2a33ad5c004c54d497fae77ef891f37e8c5d` / Sig `be9743c23b5b970463555bf274d3ef0cc817af708723c9e9aae9c7ded67acec2` 三源一致，ECDSA P-256 `Verified OK`，19 语种，10 档 `.agdelta`，`b97→b98` = `5,156,889 B`，TOS `HEAD 200` / `Range 206`；Fail-Closed TOS/CF 均 `HTTP 404`）。
+  - **官网 `https://ag47.foxlaoy.com/`**：Worker `fc700b77-2f8f-4934-ae19-3e46d623c999`，返回 `2.9.55 / Build 98 / android-v2.9.55-b98`，`/support` 实测含中英 `sRGB 8-bit` 口径说明。
+  - **iOS App Store `1.0.4 (Build 78)`**（严格先上传 `b78` 并确认 `VALID` 后，再撤回 `b77` 提审单 `9534a69c-bd00-40dd-86e0-d0f1462433b9` 重提）：`Ag47.ipa`（`10,296,533 B`，SHA-256 `e98cd689702d32491ff1ddf252afd3674270e7a79f7208e4aca916ef34204d74`），Build ID `f844dfb3-751a-4868-9126-db8ab079b300`（`VALID`），Version ID `4a037699-6043-4b42-a119-c2e295a903ef`，新提审单 `190a13c0-db85-46c5-b430-3c7ab2db3704`（`WAITING_FOR_REVIEW`，`19/19` 校验 `missing_R2=[] empty_wn=[] trademark=[] ja_leaks=[]`）。
+  - **未变更 / 保留项**：Google Play `alpha` 保持 `v2.9.53 (b96)`（按 3 天合批节奏推进）；`iOS` 满库全星标保护本轮为源码核验 + 既有 `123/123` 通过（尚未补专门的 60 张满库单测）。
+
 ## [iOS 1.0.4 (Build 77) · Android v2.9.54 (Build 97) 文案与口径 P0 修正重提] - 2026-12-28（`927c04b` · Tag `android-v2.9.54-b97` · 官方单轨 OTA + 官网 + App Store 重提）
 
 ### 统一全端 `Ag47-R2` 无二维码光学条配方卡文案、清除日语文案中文汉字泄漏，并精准化双端 RAW / 8-bit JPEG / 离线与价格边界
