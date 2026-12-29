@@ -81,7 +81,11 @@ while [[ $# -gt 0 ]]; do
 done
 
 if [[ "$OTA_TRACK" != "pro" && "$OTA_TRACK" != "free" ]]; then
-  echo "ERROR: Invalid --track '$OTA_TRACK' (expected 'pro' or 'free')" >&2
+  echo "ERROR: Invalid --track '$OTA_TRACK' (expected 'pro')" >&2
+  exit 1
+fi
+if [[ "$ALLOW_DEBUG_BETA" != "true" && "$OTA_TRACK" == "free" ]]; then
+  echo "ERROR: --track free was permanently retired after v2.9.51 (b94). Use --track pro." >&2
   exit 1
 fi
 
@@ -253,6 +257,7 @@ if [[ ! -f "$BUILT_APK" ]]; then
   echo "ERROR: Built APK not found at $BUILT_APK" >&2
   exit 1
 fi
+NOTES_I18N_TOOL="${FOXLAOY_I18N_NOTES_TOOL:-$HOME/.local/bin/foxlaoy-release-notes-i18n}"
 if [[ "$RESUME_DRAFT" == 1 ]]; then
   [[ "$IS_PRODUCTION" == "true" ]] || { echo "Only signed drafts can resume" >&2; exit 1; }
   # Do not regenerate the timestamp, delta set, or nondeterministic ECDSA signature.
@@ -328,6 +333,7 @@ SIZE_BYTES="$(stat -f%z "$APK_OUT")"
 RELEASED_AT="$(date -u +"%Y-%m-%dT%H:%M:%SZ")"
 APK_URL="https://github.com/${REPO}/releases/download/${TAG}/${APK_NAME}"
 
+NOTES_I18N_TOOL="${FOXLAOY_I18N_NOTES_TOOL:-$HOME/.local/bin/foxlaoy-release-notes-i18n}"
 if [[ "$RESUME_DRAFT" == 1 ]]; then
   python3 - "$MANIFEST_OUT" "$SHA256" "$CERT_SHA256" "$GIT_COMMIT" "$APK_URL" "$VER_CODE" "$VER_NAME" "$SIZE_BYTES" "$MANIFEST_CHANNEL" <<'PY'
 from pathlib import Path
@@ -354,7 +360,6 @@ else
 rm -rf "$DELTA_DIR"
 mkdir -p "$DELTA_DIR"
 
-NOTES_I18N_TOOL="${FOXLAOY_I18N_NOTES_TOOL:-$HOME/.local/bin/foxlaoy-release-notes-i18n}"
 if [[ ! -x "$NOTES_I18N_TOOL" ]]; then
   echo "ERROR: Missing global release-notes translator at $NOTES_I18N_TOOL" >&2
   exit 1
@@ -460,11 +465,15 @@ with open(manifest_out, "w", encoding="utf-8") as f:
 print(json.dumps(payload, ensure_ascii=False, indent=2, sort_keys=True))
 PY
 
-echo "==> Verifying release notes i18n coverage (fail-closed gate across all supported Ag47 locales)..."
-"$NOTES_I18N_TOOL" verify --manifest "$MANIFEST_OUT" --repo "$ROOT_DIR"
-
 rm -f "$MANIFEST_SIG_OUT"
 fi
+
+echo "==> Verifying release notes i18n coverage (fail-closed gate across all supported Ag47 locales)..."
+if [[ ! -x "$NOTES_I18N_TOOL" ]]; then
+  echo "ERROR: Missing global release-notes translator at $NOTES_I18N_TOOL" >&2
+  exit 1
+fi
+"$NOTES_I18N_TOOL" verify --manifest "$MANIFEST_OUT" --repo "$ROOT_DIR"
 if [[ "$IS_PRODUCTION" == "true" ]]; then
   if [[ "$RESUME_DRAFT" == 0 ]]; then
   echo "==> Signing ${MANIFEST_NAME} with NIST P-256 ECDSA and self-verifying with APK public key..."

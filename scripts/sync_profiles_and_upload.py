@@ -70,10 +70,21 @@ def decode_profile_info(raw_bytes: bytes) -> dict:
     return plistlib.loads(cms.stdout)
 
 
+def verify_bundle_has_app_groups(token: str, target: dict):
+    _, caps = api(token, "GET", f"/v1/bundleIds/{target['bundle_id_res']}/bundleIdCapabilities")
+    cap_types = {c["attributes"].get("capabilityType") for c in caps.get("data", [])}
+    if "APP_GROUPS" not in cap_types:
+        raise RuntimeError(
+            f"Bundle ID '{target['bundle_id']}' is missing APP_GROUPS capability (found={sorted(t for t in cap_types if t)}). "
+            "Refusing to delete existing active profile."
+        )
+
+
 def recreate_profile(token: str, target: dict) -> dict:
     _, existing = api(token, "GET", f"/v1/profiles?filter[name]={urllib.request.quote(target['profile_name'])}")
     raw = None
     info = None
+    outdated_ids = []
     for p in existing.get("data", []):
         if p["attributes"]["name"] == target["profile_name"] and p["attributes"].get("profileState") == "ACTIVE":
             cand = base64.b64decode(p["attributes"]["profileContent"])
@@ -84,8 +95,14 @@ def recreate_profile(token: str, target: dict) -> dict:
                 print(f"Reusing active profile {p['id']} ({target['profile_name']}, UUID={info['UUID']})")
                 break
             else:
-                print(f"Deleting outdated profile {p['id']} ({target['profile_name']}, certs={cert_sha1s})...")
-                api(token, "DELETE", f"/v1/profiles/{p['id']}")
+                outdated_ids.append((p["id"], cert_sha1s))
+
+    if raw is None:
+        # Verify Bundle ID capability BEFORE deleting any existing active profile.
+        verify_bundle_has_app_groups(token, target)
+        for pid, cert_sha1s in outdated_ids:
+            print(f"Deleting outdated profile {pid} ({target['profile_name']}, certs={cert_sha1s})...")
+            api(token, "DELETE", f"/v1/profiles/{pid}")
 
     if raw is None:
         print(f"Creating IOS_APP_STORE profile '{target['profile_name']}' for {target['bundle_id']}...")
@@ -155,22 +172,28 @@ def main():
 
     # Inject Release-only manual signing into a temporary copy? No, let's inject Release config cleanly into project.yml
     # only if not already present, or restore after upload so repo stays clean!
+    app_anchor = "        INFOPLIST_KEY_UIViewControllerBasedStatusBarAppearance: NO\n"
+    wid_anchor = '        LD_RUNPATH_SEARCH_PATHS: "$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks"\n'
+    if orig_yml.count(app_anchor) != 1 or orig_yml.count(wid_anchor) != 1:
+        raise RuntimeError(
+            f"Unexpected project.yml signing anchor count: app={orig_yml.count(app_anchor)}, widget={orig_yml.count(wid_anchor)}"
+        )
     patched = orig_yml.replace(
-        "        INFOPLIST_KEY_UIViewControllerBasedStatusBarAppearance: NO\n",
-        "        INFOPLIST_KEY_UIViewControllerBasedStatusBarAppearance: NO\n"
-        "      configs:\n"
-        "        Release:\n"
-        "          CODE_SIGN_STYLE: Manual\n"
-        f"          CODE_SIGN_IDENTITY: \"{DIST_CERT_SHA1}\"\n"
-        f"          PROVISIONING_PROFILE_SPECIFIER: \"{app_prof}\"\n",
+        app_anchor,
+        app_anchor
+        + "      configs:\n"
+        + "        Release:\n"
+        + "          CODE_SIGN_STYLE: Manual\n"
+        + f"          CODE_SIGN_IDENTITY: \"{DIST_CERT_SHA1}\"\n"
+        + f"          PROVISIONING_PROFILE_SPECIFIER: \"{app_prof}\"\n",
     ).replace(
-        "        LD_RUNPATH_SEARCH_PATHS: \"$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks\"\n",
-        "        LD_RUNPATH_SEARCH_PATHS: \"$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks\"\n"
-        "      configs:\n"
-        "        Release:\n"
-        "          CODE_SIGN_STYLE: Manual\n"
-        f"          CODE_SIGN_IDENTITY: \"{DIST_CERT_SHA1}\"\n"
-        f"          PROVISIONING_PROFILE_SPECIFIER: \"{wid_prof}\"\n",
+        wid_anchor,
+        wid_anchor
+        + "      configs:\n"
+        + "        Release:\n"
+        + "          CODE_SIGN_STYLE: Manual\n"
+        + f"          CODE_SIGN_IDENTITY: \"{DIST_CERT_SHA1}\"\n"
+        + f"          PROVISIONING_PROFILE_SPECIFIER: \"{wid_prof}\"\n",
     )
 
     archive_path = Path("/tmp/PLATA_Release.xcarchive")

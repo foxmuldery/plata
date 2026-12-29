@@ -3420,6 +3420,7 @@ struct DarkroomScreenView: View {
         let snapshotPreset = exportPreset
         let snapshotStock = baseStock
         let snapshotStockCode = baseStock.code
+        let snapshotShouldConsumeTrial = storeManager.isPaywallEnforced && !storeManager.hasProAccess
         let snapshotDualCard = opticalPrefs.dualCardExportEnabled && storeManager.canExportRecipeCard
         let dateFormatter = DateFormatter()
         dateFormatter.locale = Locale(identifier: "en_US_POSIX")
@@ -3580,7 +3581,7 @@ struct DarkroomScreenView: View {
         do {
             try await MonochromeEngine.shared.saveToPhotoLibrary(printImg, metadata: meta)
             printExportCache.recordExport(signature: currentSignature, artifact: printImg, savedToGallery: true)
-            storeManager.recordDarkroomPrintUsed()
+            storeManager.recordDarkroomPrintUsed(consumeFreeTrialOverride: snapshotShouldConsumeTrial)
             pendingRecipeCard = nil
             savedRecipeCard = nil
             if snapshotDualCard, !(await saveCard(for: printImg)) { return trigger == .share ? printImg : nil }
@@ -3592,7 +3593,7 @@ struct DarkroomScreenView: View {
             let baseMsg = snapshotDualCard
                 ? l10n.tr("双图流已存相册（成片 + 配方卡）")
                 : l10n.trf("已冲印至相册 · %@", snapshotPreset.localizedLabel)
-            let suffix = storeManager.hasProAccess
+            let suffix = !snapshotShouldConsumeTrial
                 ? baseMsg
                 : "\(baseMsg) · PAPER BOX \(storeManager.remainingFreePrints)/\(StoreManager.freeDarkroomTrialLimit)"
             showStatus(suffix, tone: .success)

@@ -2235,11 +2235,11 @@ final class CameraSessionManager: NSObject, ObservableObject {
     /// strips Apple local tone-mapping, detail enhancement, and sharpening while clamping anomalous
     /// ProRAW BaselineExposure spikes so Metal receives an authentic optical negative.
     /// Wrapped in autoreleasepool + cache flush to prevent 4 GB RAM (A12/A13) memory warnings & swap thrash.
-    private nonisolated func decodeZeroSharpenRAW(dngData: Data, isProRAW: Bool, iso: Int) -> UIImage? {
+    private nonisolated func decodeZeroSharpenRAW(dngData: Data, isProRAW: Bool, iso: Int) -> (image: UIImage?, decodedViaCIRAW: Bool) {
         defer { rawDecodeContext.clearCaches() }
         return autoreleasepool {
             guard let rawFilter = CIRAWFilter(imageData: dngData, identifierHint: "com.adobe.raw-image") else {
-                return UIImage(data: dngData)
+                return (UIImage(data: dngData), false)
             }
             rawFilter.localToneMapAmount = 0.0
             rawFilter.sharpnessAmount = 0.0
@@ -2257,9 +2257,9 @@ final class CameraSessionManager: NSObject, ObservableObject {
             guard let outputCI = rawFilter.outputImage,
                   let srgb = CGColorSpace(name: CGColorSpace.sRGB),
                   let cgImage = rawDecodeContext.createCGImage(outputCI, from: outputCI.extent, format: .RGBA8, colorSpace: srgb) else {
-                return UIImage(data: dngData)
+                return (UIImage(data: dngData), false)
             }
-            return UIImage(cgImage: cgImage, scale: 1.0, orientation: .up)
+            return (UIImage(cgImage: cgImage, scale: 1.0, orientation: .up), true)
         }
     }
 
@@ -2562,9 +2562,18 @@ extension CameraSessionManager: AVCapturePhotoCaptureDelegate {
 
         rawDecodeQueue.async { [self] in
             let decodedImage: UIImage?
+            var effectiveUsedRaw = wasRaw
+            var effectiveTag = tag
+            var effectiveFallbackReason = fbReason
             if let data {
                 if wasRaw {
-                    decodedImage = self.decodeZeroSharpenRAW(dngData: data, isProRAW: wasProRaw, iso: capturedISO)
+                    let res = self.decodeZeroSharpenRAW(dngData: data, isProRAW: wasProRaw, iso: capturedISO)
+                    decodedImage = res.image
+                    if !res.decodedViaCIRAW {
+                        effectiveUsedRaw = false
+                        effectiveTag = "OPTICAL-FALLBACK"
+                        effectiveFallbackReason = fbReason ?? "CIRAWFilter 解码不可用，本帧回退系统图像解码"
+                    }
                 } else {
                     decodedImage = UIImage(data: data)
                 }
@@ -2576,9 +2585,9 @@ extension CameraSessionManager: AVCapturePhotoCaptureDelegate {
                 CapturedNegativeBundle(
                     negativeImage: img,
                     rawDNGData: wasRaw ? data : nil,
-                    usedRawPipeline: wasRaw,
-                    pipelineTag: tag,
-                    fallbackReason: fbReason,
+                    usedRawPipeline: effectiveUsedRaw,
+                    pipelineTag: effectiveTag,
+                    fallbackReason: effectiveFallbackReason,
                     cameraJPEG: wasRaw ? nil : data.flatMap { CameraJPEGVaultPayload(validating: $0) }
                 )
             }

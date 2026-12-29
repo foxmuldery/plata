@@ -43,6 +43,7 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="plata" android:host="recipe" />
+                <data android:scheme="ag47" android:host="recipe" />
             </intent-filter>
         </activity>
 

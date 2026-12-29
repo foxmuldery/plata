@@ -238,10 +238,11 @@ final class StoreManager: ObservableObject {
         promotedIntentsTask?.cancel()
     }
 
-    func recordDarkroomPrintUsed() {
+    func recordDarkroomPrintUsed(consumeFreeTrialOverride: Bool? = nil) {
         totalSuccessfulPrints += 1
         defaults.set(totalSuccessfulPrints, forKey: totalPrintsKey)
-        if isPaywallEnforced && !hasProAccess {
+        let shouldConsume = consumeFreeTrialOverride ?? (isPaywallEnforced && !hasProAccess)
+        if shouldConsume {
             freePrintsUsed += 1
             defaults.set(freePrintsUsed, forKey: printsUsedKey)
         }

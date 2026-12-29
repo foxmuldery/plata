@@ -613,7 +613,8 @@ private fun PlataAppRoot(
     var negativeBrowseJob by remember { mutableStateOf<Job?>(null) }
     var isSteppingNegative by remember { mutableStateOf(false) }
     var isImportingNegative by remember { mutableStateOf(false) }
-    val isBusyLoadingNegative = isSteppingNegative || isImportingNegative
+    var isDeletingNegative by remember { mutableStateOf(false) }
+    val isBusyLoadingNegative = isSteppingNegative || isImportingNegative || isDeletingNegative
     var displayedNegativeFile by remember { mutableStateOf<java.io.File?>(null) }
 
     fun beginNegativeSelection(): Long {
@@ -683,7 +684,7 @@ private fun PlataAppRoot(
                             PlataOffscreenExporter.renderDevelopedPreviewBitmap(context, it, snapshotParams, maxLongEdge = 640)
                         }
                         val card = try {
-                            DarkroomRecipeCardRenderer.renderCard(payload, developed ?: image)
+                            DarkroomRecipeCardRenderer.renderCard(payload, developed)
                         } finally {
                             if (developed != null && developed !== image && !developed.isRecycled) developed.recycle()
                         }
@@ -852,59 +853,77 @@ private fun PlataAppRoot(
         negativeBrowseJob?.cancel()
         negativeBrowseJob = null
         isSteppingNegative = false
+        isDeletingNegative = true
         scope.launch {
-            val (deleted, remaining, nextPair) = withContext(Dispatchers.IO) {
-                val ok = negativeStorage.deleteNegativeFile(targetFile)
-                val files = negativeStorage.listCommittedNegativeFiles()
-                val nextFile = if (ok && files.isNotEmpty()) files[oldIndex.coerceIn(0, files.lastIndex)] else null
-                val nextBmp = nextFile?.let { negativeStorage.loadNegativeFile(it) }
-                Triple(ok, files, nextFile to nextBmp)
+            data class DeleteResult(
+                val deleted: Boolean,
+                val remaining: List<java.io.File>,
+                val starred: Set<String>,
+                val nextFile: java.io.File?,
+                val nextBmp: Bitmap?
+            )
+            try {
+                val res = withContext(Dispatchers.IO) {
+                    val ok = negativeStorage.deleteNegativeFile(targetFile)
+                    val files = negativeStorage.listCommittedNegativeFiles()
+                    val stars = negativeStorage.listStarredNegativeNames()
+                    val nextFile = if (ok && files.isNotEmpty()) files[oldIndex.coerceIn(0, files.lastIndex)] else null
+                    val nextBmp = nextFile?.let { negativeStorage.loadNegativeFile(it) }
+                    DeleteResult(ok, files, stars, nextFile, nextBmp)
+                }
+                if (!res.deleted) {
+                    postBanner(PlataL10n.tr("移除底片失败，请重试", appLanguage))
+                    return@launch
+                }
+                // Always synchronize disk list & stars even if selection changed while deleting.
+                negativeFiles = res.remaining
+                starredNegativeNames = res.starred
+                negativeBrowseRequests.remapFiles(res.remaining)
+                val nextFile = res.nextFile
+                val nextBmp = res.nextBmp
+                if (!selection.accept(ticket)) {
+                    nextBmp?.let(::recycleIfUnreferenced)
+                    if (displayedNegativeFile?.absolutePath == targetFile.absolutePath) {
+                        activeNegativeIndex = res.remaining.indexOfFirst { it.absolutePath == displayedNegativeFile?.absolutePath }.coerceAtLeast(0)
+                    }
+                    return@launch
+                }
+                if (nextFile != null && nextBmp != null) {
+                    activeNegativeIndex = res.remaining.indexOf(nextFile).coerceAtLeast(0)
+                    displayedNegativeFile = nextFile
+                    currentNegative = nextBmp
+                    params = params.copy(
+                        aspectRatio = params.aspectRatio.orientedForDimensions(nextBmp.width, nextBmp.height),
+                        zoom = 1.0f,
+                        panX = 0f,
+                        panY = 0f,
+                        grainSeed = Random.nextFloat() * 900f + 10f,
+                        dodgeBurnPrimitives = emptyList(),
+                        showDodgeBurnMask = false
+                    )
+                } else {
+                    val fallback = samplePhoto ?: referencePhoto.await().also { samplePhoto = it }
+                    activeNegativeIndex = 0
+                    displayedNegativeFile = null
+                    currentNegative = fallback
+                    params = params.copy(
+                        aspectRatio = params.aspectRatio.orientedForDimensions(fallback.width, fallback.height),
+                        zoom = 1.0f,
+                        panX = 0f,
+                        panY = 0f,
+                        grainSeed = Random.nextFloat() * 900f + 10f,
+                        dodgeBurnPrimitives = emptyList(),
+                        showDodgeBurnMask = false
+                    )
+                }
+                printCropTransform = com.plata.darkroom.model.PrintCropTransform()
+                exportResult = null
+                printExportCache.invalidate()
+                audio.playSwitchSnap()
+                postBanner(PlataL10n.tr("已从底片库移除", appLanguage))
+            } finally {
+                isDeletingNegative = false
             }
-            if (!deleted) {
-                postBanner(PlataL10n.tr("移除底片失败，请重试", appLanguage))
-                return@launch
-            }
-            val (nextFile, nextBmp) = nextPair
-            if (!selection.accept(ticket)) {
-                nextBmp?.let(::recycleIfUnreferenced)
-                return@launch
-            }
-            negativeFiles = remaining
-            starredNegativeNames = negativeStorage.listStarredNegativeNames()
-            negativeBrowseRequests.remapFiles(remaining)
-            if (nextFile != null && nextBmp != null) {
-                activeNegativeIndex = remaining.indexOf(nextFile).coerceAtLeast(0)
-                displayedNegativeFile = nextFile
-                currentNegative = nextBmp
-                params = params.copy(
-                    aspectRatio = params.aspectRatio.orientedForDimensions(nextBmp.width, nextBmp.height),
-                    zoom = 1.0f,
-                    panX = 0f,
-                    panY = 0f,
-                    grainSeed = Random.nextFloat() * 900f + 10f,
-                    dodgeBurnPrimitives = emptyList(),
-                    showDodgeBurnMask = false
-                )
-            } else {
-                val fallback = samplePhoto ?: referencePhoto.await().also { samplePhoto = it }
-                activeNegativeIndex = 0
-                displayedNegativeFile = null
-                currentNegative = fallback
-                params = params.copy(
-                    aspectRatio = params.aspectRatio.orientedForDimensions(fallback.width, fallback.height),
-                    zoom = 1.0f,
-                    panX = 0f,
-                    panY = 0f,
-                    grainSeed = Random.nextFloat() * 900f + 10f,
-                    dodgeBurnPrimitives = emptyList(),
-                    showDodgeBurnMask = false
-                )
-            }
-            printCropTransform = com.plata.darkroom.model.PrintCropTransform()
-            exportResult = null
-            printExportCache.invalidate()
-            audio.playSwitchSnap()
-            postBanner(PlataL10n.tr("已从底片库移除", appLanguage))
         }
     }
     LaunchedEffect(showFilmCatalog, showCalibrationLab) {
@@ -1945,7 +1964,7 @@ private fun PlataAppRoot(
                             paperBorder = (payload.resolvedMatStyle() != PrintMatStyle.FULL_BLEED)
                         )
                         pendingImportPayload = null
-                        diagnostics.log("Recipe", "Imported shared darkroom toning card ${imported.name} (base=${payload.b})")
+                        diagnostics.log("Recipe", "Imported shared darkroom toning card (base=${payload.b})")
                         postBanner(PlataL10n.trf("已导入暗房调色卡 · %@", appLanguage, imported.displayNameZh))
                     },
                     onDismiss = {
@@ -1983,7 +2002,7 @@ private fun PlataAppRoot(
                 RecipeShareSheet(
                     baseRecipe = selectedRecipe,
                     params = params,
-                    previewPrint = if (developedCardPreviewReady) (developedCardPreview ?: currentNegative) else null,
+                    previewPrint = if (developedCardPreviewReady) developedCardPreview else null,
                     isPreviewLoading = !developedCardPreviewReady,
                     audio = audio,
                     onSaveToCamera = { customName ->

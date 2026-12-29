@@ -1671,11 +1671,17 @@ final class PlataEngineTests: XCTestCase {
         XCTAssertTrue(store.isPaywallEnforced)
         XCTAssertFalse(store.hasProAccess)
 
-        // 1. 3 free films, 5 Ag47+ films
-        XCTAssertTrue(store.isStockUnlocked("mono_m"))
-        XCTAssertTrue(store.isStockUnlocked("street_400"))
-        XCTAssertTrue(store.isStockUnlocked("street_hc"))
-        for proId in ["instant_640", "pan_50", "cine_250", "grit_3200", "infra_400"] {
+        // 1. 3 free films, 5 Ag47+ films (derived directly from FilmStock.builtInStocks)
+        let freeStockIDs: Set<String> = ["mono_m", "street_400", "street_hc"]
+        let allStockIDs = Set(FilmStock.builtInStocks.map(\.id))
+        XCTAssertEqual(allStockIDs.count, 8)
+        XCTAssertTrue(freeStockIDs.isSubset(of: allStockIDs))
+        for freeId in freeStockIDs {
+            XCTAssertTrue(store.isStockUnlocked(freeId), "\(freeId) must be free")
+        }
+        let proStockIDs = allStockIDs.subtracting(freeStockIDs)
+        XCTAssertEqual(proStockIDs.count, 5)
+        for proId in proStockIDs.sorted() {
             XCTAssertFalse(store.isStockUnlocked(proId), "\(proId) must be Ag47+-locked in Free Tier")
         }
 

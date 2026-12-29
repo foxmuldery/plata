@@ -19,6 +19,9 @@ import androidx.core.content.FileProvider
 import com.plata.darkroom.BuildConfig
 import com.plata.darkroom.MainActivity
 import com.plata.darkroom.R
+import com.plata.darkroom.data.RecipeRepository
+import com.plata.darkroom.model.AppLanguage
+import com.plata.darkroom.model.PlataL10n
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -96,7 +99,8 @@ class PlataOtaDownloadService : Service() {
         ensureNotificationChannel()
         acquireLocks()
 
-        val initialText = "正在连接更新节点（熄屏可继续下载）..."
+        val appLang = runCatching { RecipeRepository(applicationContext).loadAppLanguage() }.getOrDefault(AppLanguage.SYSTEM)
+        val initialText = PlataL10n.tr("正在连接更新节点（熄屏可继续下载）...", appLang)
         _state.value = OtaDownloadUiState(
             isDownloading = true,
             progress = _state.value.progress?.takeIf { it in 0.01f..0.99f } ?: 0.02f,
@@ -136,9 +140,9 @@ class PlataOtaDownloadService : Service() {
                 result.onSuccess { outcome ->
                     val dlMb = String.format(java.util.Locale.US, "%.1f", outcome.downloadedBytes / (1024.0 * 1024.0))
                     val doneText = if (outcome.usedDelta) {
-                        "增量合成校验通过（仅下载 $dlMb MB），正在调起安装器..."
+                        PlataL10n.trf("增量合成校验通过（仅下载 %s MB），正在调起安装器...", appLang, dlMb)
                     } else {
-                        "校验通过（$dlMb MB），正在调起系统安装器..."
+                        PlataL10n.trf("校验通过（%s MB），正在调起系统安装器...", appLang, dlMb)
                     }
                     _state.value = OtaDownloadUiState(
                         isDownloading = false,
@@ -166,9 +170,9 @@ class PlataOtaDownloadService : Service() {
                     val resumeHint = if (partial != null && partial.totalBytes > 0L) {
                         val doneMb = String.format(java.util.Locale.US, "%.1f", partial.downloadedBytes / (1024.0 * 1024.0))
                         val totalMb = String.format(java.util.Locale.US, "%.1f", partial.totalBytes / (1024.0 * 1024.0))
-                        "（已保存断点 $doneMb/$totalMb MB，点按钮继续）"
+                        PlataL10n.trf("（已保存断点 %s/%s MB，点按钮继续）", appLang, doneMb, totalMb)
                     } else ""
-                    val errText = "更新失败：${err.message ?: "网络异常"}$resumeHint"
+                    val errText = PlataL10n.trf("更新失败：%s", appLang, err.message ?: PlataL10n.tr("网络异常", appLang)) + resumeHint
                     _state.value = OtaDownloadUiState(
                         isDownloading = false,
                         progress = null,
@@ -182,9 +186,9 @@ class PlataOtaDownloadService : Service() {
                 val pausedText = if (partial != null && partial.totalBytes > 0L) {
                     val doneMb = String.format(java.util.Locale.US, "%.1f", partial.downloadedBytes / (1024.0 * 1024.0))
                     val totalMb = String.format(java.util.Locale.US, "%.1f", partial.totalBytes / (1024.0 * 1024.0))
-                    "已暂停下载，断点已保留（$doneMb / $totalMb MB），点击可断点续传"
+                    PlataL10n.trf("已暂停下载，断点已保留（%s / %s MB），点击可断点续传", appLang, doneMb, totalMb)
                 } else {
-                    "已暂停下载，点击可重新下载"
+                    PlataL10n.tr("已暂停下载，点击可重新下载", appLang)
                 }
                 _state.value = OtaDownloadUiState(
                     isDownloading = false,
@@ -328,9 +332,10 @@ class PlataOtaDownloadService : Service() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
+        val appLang = runCatching { RecipeRepository(applicationContext).loadAppLanguage() }.getOrDefault(AppLanguage.SYSTEM)
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.mipmap.ic_launcher_plata)
-            .setContentTitle("Ag47 v$versionName 更新下载中 · ${percent.coerceIn(0, 100)}%")
+            .setContentTitle(PlataL10n.trf("Ag47 v%s 更新下载中 · %d%%", appLang, versionName, percent.coerceIn(0, 100)))
             .setContentText(stageText)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
@@ -338,7 +343,7 @@ class PlataOtaDownloadService : Service() {
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .setProgress(100, percent.coerceIn(0, 100), percent <= 0)
             .setContentIntent(contentPi)
-            .addAction(0, "暂停", pausePi)
+            .addAction(0, PlataL10n.tr("暂停", appLang), pausePi)
             .build()
     }
 
@@ -356,10 +361,11 @@ class PlataOtaDownloadService : Service() {
                 installIntent,
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
+            val appLang = runCatching { RecipeRepository(applicationContext).loadAppLanguage() }.getOrDefault(AppLanguage.SYSTEM)
             val notification = NotificationCompat.Builder(this, CHANNEL_ID)
                 .setSmallIcon(R.mipmap.ic_launcher_plata)
-                .setContentTitle("Ag47 v${release.versionName} 更新包已校验就绪")
-                .setContentText("点此立即安装（SHA-256 与签名校验通过）")
+                .setContentTitle(PlataL10n.trf("Ag47 v%s 更新包已校验就绪", appLang, release.versionName))
+                .setContentText(PlataL10n.tr("点此立即安装（SHA-256 与签名校验通过）", appLang))
                 .setAutoCancel(true)
                 .setPriority(NotificationCompat.PRIORITY_DEFAULT)
                 .setContentIntent(pi)

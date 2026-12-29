@@ -238,11 +238,11 @@ class LaunchDiagnosticsLogger(
 
         sessions.forEachIndexed { idx, s ->
             sb.appendLine("------------------------------------------------------------")
-            sb.appendLine("Launch #${idx + 1} | ${s.startedAtIso} | v${s.appVersion} (${s.buildNumber})")
+            sb.appendLine("Launch #${idx + 1} | ${s.startedAtIso.take(13)}:00Z | v${s.appVersion} (${s.buildNumber})")
             sb.appendLine("Device: ${s.deviceModel} | ${s.osVersion} | GPU: ${s.gpuRenderer}")
             sb.appendLine("Warnings: ${s.warningCount}, Errors/Fatal: ${s.errorCount}")
             s.events.forEach { ev ->
-                sb.appendLine("  [${ev.timestampIso}] [${ev.level}] [${ev.category}] ${ev.message}")
+                sb.appendLine("  [${ev.level}] [${ev.category}] ${scrubDiagnosticText(ev.message)}")
             }
             sb.appendLine()
         }
@@ -268,7 +268,7 @@ class LaunchDiagnosticsLogger(
                 sb.appendLine("Launch #${idx + 1} (${s.startedAtIso} | v${s.appVersion} b${s.buildNumber} | GPU: ${s.gpuRenderer}):")
                 issues.forEach { ev ->
                     issueCount++
-                    sb.appendLine("  [${ev.timestampIso}] [${ev.level}] [${ev.category}] ${ev.message}")
+                    sb.appendLine("  [${ev.level}] [${ev.category}] ${scrubDiagnosticText(ev.message)}")
                 }
                 sb.appendLine()
             }

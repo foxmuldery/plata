@@ -152,7 +152,7 @@
 
     <details>
       <summary>2b. iOS 与 Android 的 RAW 解码、导出格式与离线边界说明</summary>
-      <p>iOS 兼容机型与镜头支持 <code>CIRAWFilter</code> 零锐化 Bayer RAW / ProRAW 线性解码直入 16-bit 浮点暗房管线；Android 端暗房显影使用 JPEG 工作图，兼容旗舰机（&gt;6GB 内存）在强制 RAW 模式下可另存原始 DNG 供电脑显影。两平台成片导出均为高质量 8-bit JPEG（不含 16-bit TIFF / HEIC 导出），拍摄 RAW 时可伴生归档原片 DNG。成像、暗房与导出 100% 离线，照片永不上传；仅在您手动提交诊断报告或使用 Android 直装版授权续租/检查更新时发起必要网络请求。</p>
+      <p>iOS 兼容机型与镜头支持 <code>CIRAWFilter</code> 零锐化 Bayer RAW / ProRAW 解码（当前生成 sRGB 8-bit 中间图后送入 16-bit 浮点 Metal 暗房管线）；Android 端暗房显影使用 JPEG 工作图，兼容旗舰机（&gt;6GB 内存）在强制 RAW 模式下可另存原始 DNG 供电脑显影。两平台成片导出均为高质量 8-bit JPEG（不含 16-bit TIFF / HEIC 导出），拍摄 RAW 时可伴生归档原片 DNG。成像、暗房与导出 100% 离线，照片永不上传；仅在您手动提交诊断报告或使用 Android 直装版授权续租/检查更新时发起必要网络请求。</p>
     </details>
 
     <details>
@@ -185,7 +185,7 @@
 
       <details>
         <summary>2b. Platform RAW decoding, export format, and offline boundaries</summary>
-        <p>On compatible iOS devices and lenses, Ag47 decodes Bayer RAW / ProRAW linearly with zero sharpening (<code>CIRAWFilter</code>) into its 16-bit float Metal darkroom pipeline. On Android, in-app darkroom development uses a JPEG working image, while compatible flagship devices (&gt;6 GB RAM) in Force RAW mode archive a companion raw DNG for desktop development. Final prints export as high-quality 8-bit JPEG on both platforms (no 16-bit TIFF or HEIC export). Capture, darkroom editing, recipe import, and export run 100% offline and photos never leave your device; network requests happen only for user-initiated diagnostics or Android Direct license/OTA checks.</p>
+        <p>On compatible iOS devices and lenses, Ag47 decodes Bayer RAW / ProRAW with zero sharpening (<code>CIRAWFilter</code>) to an sRGB 8-bit intermediate image fed into its 16-bit float Metal darkroom pipeline. On Android, in-app darkroom development uses a JPEG working image, while compatible flagship devices (&gt;6 GB RAM) in Force RAW mode archive a companion raw DNG for desktop development. Final prints export as high-quality 8-bit JPEG on both platforms (no 16-bit TIFF or HEIC export). Capture, darkroom editing, recipe import, and export run 100% offline and photos never leave your device; network requests happen only for user-initiated diagnostics or Android Direct license/OTA checks.</p>
       </details>
 
       <details>

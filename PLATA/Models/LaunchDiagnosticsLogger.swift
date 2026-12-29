@@ -597,7 +597,7 @@ final class LaunchDiagnosticsLogger: @unchecked Sendable {
     private func buildTextReport(
         sessions: [LaunchSessionRecord],
         generatedAt: Date,
-        redactIdentifiers: Bool = false
+        redactIdentifiers: Bool = true
     ) -> String {
         var lines: [String] = []
         lines.reserveCapacity(128)
