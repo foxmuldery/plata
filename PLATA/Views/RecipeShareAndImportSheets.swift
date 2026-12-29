@@ -1,3 +1,4 @@
+import ImageIO
 import Photos
 import PhotosUI
 import SwiftUI
@@ -497,20 +498,51 @@ struct RecipeImportSheet: View {
             .onChange(of: qrPickerItem) { _, item in
                 guard let item else { return }
                 Task {
-                    if let data = try? await item.loadTransferable(type: Data.self),
-                       let img = UIImage(data: data) {
-                        await MainActor.run {
-                            do {
-                                let payload = try RecipeShareCodec.decodeFromImage(img)
-                                decodedPayload = payload
-                                codeInput = RecipeShareCodec.encodeR2BatchCode(payload)
-                                errorMessage = nil
-                                HapticEngine.shared.switchSnap()
-                                SoundEngine.shared.playSwitchSnap()
-                            } catch {
-                                decodedPayload = nil
-                                errorMessage = error.localizedDescription
+                    let result: Result<PlataRecipePayload, Error> = await Task.detached(priority: .userInitiated) {
+                        do {
+                            guard let data = try await item.loadTransferable(type: Data.self) else {
+                                return .failure(RecipeShareCodec.CodecError.qrNotFoundInImage)
                             }
+                            try Task.checkCancellation()
+                            // Enforce 50 MB file cap & bounded 2048px ImageIO thumbnail decode off MainActor
+                            guard !data.isEmpty, data.count <= 50 * 1024 * 1024 else {
+                                return .failure(RecipeShareCodec.CodecError.qrNotFoundInImage)
+                            }
+                            let downsampled: UIImage? = autoreleasepool {
+                                guard let src = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
+                                let opts: [CFString: Any] = [
+                                    kCGImageSourceCreateThumbnailFromImageAlways: true,
+                                    kCGImageSourceCreateThumbnailWithTransform: true,
+                                    kCGImageSourceShouldCacheImmediately: true,
+                                    kCGImageSourceThumbnailMaxPixelSize: 2048
+                                ]
+                                guard let cg = CGImageSourceCreateThumbnailAtIndex(src, 0, opts as CFDictionary) else {
+                                    return nil
+                                }
+                                return UIImage(cgImage: cg, scale: 1.0, orientation: .up)
+                            }
+                            try Task.checkCancellation()
+                            guard let img = downsampled else {
+                                return .failure(RecipeShareCodec.CodecError.qrNotFoundInImage)
+                            }
+                            let payload = try RecipeShareCodec.decodeFromImage(img)
+                            return .success(payload)
+                        } catch {
+                            return .failure(error)
+                        }
+                    }.value
+                    guard !Task.isCancelled else { return }
+                    await MainActor.run {
+                        switch result {
+                        case .success(let payload):
+                            decodedPayload = payload
+                            codeInput = RecipeShareCodec.encodeR2BatchCode(payload)
+                            errorMessage = nil
+                            HapticEngine.shared.switchSnap()
+                            SoundEngine.shared.playSwitchSnap()
+                        case .failure(let error):
+                            decodedPayload = nil
+                            errorMessage = error.localizedDescription
                         }
                     }
                 }

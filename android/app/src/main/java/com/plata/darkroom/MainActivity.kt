@@ -117,6 +117,7 @@ import com.plata.darkroom.ui.catalog.FilmCatalogSheet
 import com.plata.darkroom.ui.catalog.RecipeImportSheet
 import com.plata.darkroom.ui.catalog.RecipeShareSheet
 import com.plata.darkroom.license.Ag47AndroidLicenseManager
+import com.plata.darkroom.license.VerificationErrorCode
 import com.plata.darkroom.ui.components.Ag47LicenseActivationSheet
 import com.plata.darkroom.ui.components.Ag47PaywallContext
 import com.plata.darkroom.ui.components.Ag47PaywallSheet
@@ -823,14 +824,18 @@ private fun PlataAppRoot(
         val targetFile = displayedNegativeFile?.takeIf { negativeStorage.isManagedNegativeFile(it) }
             ?: return
         scope.launch {
-            val (nextStarred, updated) = withContext(Dispatchers.IO) {
+            val result = withContext(Dispatchers.IO) {
                 negativeStorage.toggleStar(targetFile)
             }
-            starredNegativeNames = updated
+            starredNegativeNames = result.starredNames
+            if (!result.saved) {
+                postBanner(PlataL10n.tr("星标保存失败，请重试", appLanguage))
+                return@launch
+            }
             audio.playFilterClick()
             postBanner(
                 PlataL10n.tr(
-                    if (nextStarred) "已加星标 · 不会被自动淘汰" else "已取消星标",
+                    if (result.isStarred) "已加星标 · 不会被自动淘汰" else "已取消星标",
                     appLanguage
                 )
             )
@@ -1238,7 +1243,9 @@ private fun PlataAppRoot(
                         if (fresh != licenseSnapshot) {
                             proStateNonce += 1
                         }
-                        if (fresh.isLicensed && fresh.needsSilentRenewal) {
+                        if ((fresh.isLicensed && fresh.needsSilentRenewal) ||
+                            (!fresh.isLicensed && fresh.errorCode == VerificationErrorCode.GRACE_EXPIRED)
+                        ) {
                             scope.launch {
                                 runCatching {
                                     val renewed = licenseManager.silentRenewIfNeeded()

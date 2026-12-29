@@ -318,12 +318,13 @@ final class NegativeVault: ObservableObject {
             return nil
         }
         candidate.insert(item, at: position)
-        // Prefer evicting oldest unstarred negatives so starred frames are preserved for future albums.
+        // Prefer evicting oldest unstarred negatives so starred frames are ALWAYS protected.
         var evicted: [DarkroomNegative] = []
         while candidate.count > maxStoredNegatives {
-            let evictIdx = candidate.lastIndex(where: { !$0.isStarred && $0.id != item.id })
-                ?? candidate.lastIndex(where: { $0.id != item.id })
-                ?? (candidate.count - 1)
+            guard let evictIdx = candidate.lastIndex(where: { !$0.isStarred && $0.id != item.id }) else {
+                lastPersistenceError = "底片库已满（均为星标保护），请先移除或取消部分星标"
+                return nil
+            }
             evicted.append(candidate.remove(at: evictIdx))
         }
         do {

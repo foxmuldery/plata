@@ -61,4 +61,48 @@ class NegativeStorageDeleteTest {
             root.deleteRecursively()
         }
     }
+
+    @Test
+    fun fullVaultAllStarredProtectsAllStarredAndNewlyCommittedNegative() {
+        val root = createTempDirectory("ag47-neg-full-").toFile()
+        try {
+            val dir = File(root, "negatives").apply { mkdirs() }
+            val s1 = File(dir, "NEG_1001.jpg").apply { writeBytes(byteArrayOf(1)); setLastModified(1000L) }
+            val s2 = File(dir, "NEG_1002.jpg").apply { writeBytes(byteArrayOf(2)); setLastModified(2000L) }
+            val fresh = File(dir, "NEG_1003.jpg").apply { writeBytes(byteArrayOf(3)); setLastModified(3000L) }
+            assertTrue(NegativeStorage.setStarredCheckedInDir(dir, s1.name, true).first)
+            assertTrue(NegativeStorage.setStarredCheckedInDir(dir, s2.name, true).first)
+
+            // Eviction must NOT delete either starred frame OR the newly committed frame
+            val evicted = NegativeStorage.trimCommittedNegativesInDir(
+                dir = dir,
+                maxKeep = 2,
+                protectedFileName = fresh.name
+            )
+            assertEquals(0, evicted)
+            assertTrue("Old starred frame must survive", s1.exists())
+            assertTrue("Second starred frame must survive", s2.exists())
+            assertTrue("Newly committed frame must survive", fresh.exists())
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun setStarredCheckedInDirReturnsFalseAndPreservesPreviousOnWriteFailure() {
+        val root = createTempDirectory("ag47-star-fail-").toFile()
+        try {
+            val dir = File(root, "negatives").apply { mkdirs() }
+            val neg = File(dir, "NEG_1001.jpg").apply { writeBytes(byteArrayOf(1)) }
+            // Occupy the sidecar path with a directory so writing fails deterministically
+            val blocker = File(dir, ".starred_negatives").apply { mkdirs() }
+            assertTrue(blocker.isDirectory)
+
+            val (saved, names) = NegativeStorage.setStarredCheckedInDir(dir, neg.name, true)
+            assertFalse("Write failure must report saved=false", saved)
+            assertTrue("Failed write must preserve previous empty set", names.isEmpty())
+        } finally {
+            root.deleteRecursively()
+        }
+    }
 }

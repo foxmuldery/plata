@@ -167,12 +167,16 @@ class NegativeStorage(private val context: Context) {
             }.getOrDefault(false)
         }
 
-        internal fun setStarredInDir(dir: File, fileName: String, starred: Boolean): Set<String> {
-            val current = readStarredNamesInDir(dir).toMutableSet()
-            if (starred) current.add(fileName) else current.remove(fileName)
-            writeStarredNamesInDir(dir, current)
-            return current
+        internal fun setStarredCheckedInDir(dir: File, fileName: String, starred: Boolean): Pair<Boolean, Set<String>> {
+            val previous = readStarredNamesInDir(dir)
+            val next = previous.toMutableSet()
+            if (starred) next.add(fileName) else next.remove(fileName)
+            val ok = writeStarredNamesInDir(dir, next)
+            return if (ok) true to next else false to previous
         }
+
+        internal fun setStarredInDir(dir: File, fileName: String, starred: Boolean): Set<String> =
+            setStarredCheckedInDir(dir, fileName, starred).second
 
         internal fun deleteManagedNegativeFileInDir(destDir: File, file: File): Boolean {
             if (!isManagedNegativeFileInDir(destDir, file)) return false
@@ -228,6 +232,7 @@ class NegativeStorage(private val context: Context) {
         internal fun trimCommittedNegativesInDir(
             dir: File,
             maxKeep: Int = 40,
+            protectedFileName: String? = null,
             listDirFiles: (File) -> Array<File>? = { it.listFiles() }
         ): Int {
             val files = listDirFiles(dir)
@@ -238,17 +243,13 @@ class NegativeStorage(private val context: Context) {
             val starred = readStarredNamesInDir(dir)
             val remaining = files.toMutableList()
             var deleted = 0
-            // Evict oldest unstarred negatives first so starred frames are preserved for future albums.
+            // Evict oldest unstarred non-protected negatives only — NEVER evict starred frames or the newly committed frame.
             while (remaining.size > maxKeep) {
-                val evictIdx = remaining.indexOfLast { it.name !in starred }
-                    .takeIf { it >= 0 }
-                    ?: remaining.lastIndex
+                val evictIdx = remaining.indexOfLast { it.name !in starred && it.name != protectedFileName }
+                if (evictIdx < 0) break
                 val victim = remaining.removeAt(evictIdx)
                 if (victim.delete()) {
                     deleted++
-                    if (victim.name in starred) {
-                        setStarredInDir(dir, victim.name, false)
-                    }
                 }
             }
             return deleted
@@ -317,6 +318,10 @@ class NegativeStorage(private val context: Context) {
                     }
                 }
             }
+        }
+
+        fun <T> runSerialized(block: () -> T): T {
+            return serialExecutor.submit(Callable<T> { block() }).get()
         }
 
         fun recoverUnconfirmed(
@@ -443,8 +448,16 @@ class NegativeStorage(private val context: Context) {
                         inflightMarker = null
                         publishedUnconfirmed = null
 
-                        // Eviction is housekeeping. A failed scan cannot undo a committed image.
-                        runCatching { trimCommittedNegativesInDir(destDir, maxKeep, listDirFiles) }
+                        // Eviction is housekeeping. A failed scan cannot undo a committed image,
+                        // and NEVER evicts starred negatives or the newly committed output file.
+                        runCatching {
+                            trimCommittedNegativesInDir(
+                                dir = destDir,
+                                maxKeep = maxKeep,
+                                protectedFileName = outFile.name,
+                                listDirFiles = listDirFiles
+                            )
+                        }
                         outFile.takeIf { it.isFile }
                     } catch (_: Throwable) {
                         runCatching { stagedFile.delete() }
@@ -748,16 +761,28 @@ class NegativeStorage(private val context: Context) {
     fun listStarredNegativeNames(): Set<String> =
         readStarredNamesInDir(negativesDir)
 
-    fun toggleStar(file: File): Pair<Boolean, Set<String>> {
-        if (!isManagedNegativeFile(file)) return false to readStarredNamesInDir(negativesDir)
-        val current = readStarredNamesInDir(negativesDir)
-        val nextStarred = file.name !in current
-        val updated = setStarredInDir(negativesDir, file.name, nextStarred)
-        return nextStarred to updated
-    }
+    data class StarToggleResult(
+        val saved: Boolean,
+        val isStarred: Boolean,
+        val starredNames: Set<String>
+    )
+
+    fun toggleStar(file: File): StarToggleResult =
+        coordinator.runSerialized {
+            if (!isManagedNegativeFile(file)) {
+                val current = readStarredNamesInDir(negativesDir)
+                return@runSerialized StarToggleResult(false, file.name in current, current)
+            }
+            val current = readStarredNamesInDir(negativesDir)
+            val nextStarred = file.name !in current
+            val (ok, updated) = setStarredCheckedInDir(negativesDir, file.name, nextStarred)
+            StarToggleResult(ok, if (ok) nextStarred else file.name in updated, updated)
+        }
 
     fun deleteNegativeFile(file: File): Boolean =
-        deleteManagedNegativeFileInDir(negativesDir, file)
+        coordinator.runSerialized {
+            deleteManagedNegativeFileInDir(negativesDir, file)
+        }
 
     fun loadNegativeFile(file: File, maxEdge: Int = PREVIEW_DECODE_MAX_EDGE): Bitmap? {
         if (!file.isFile) return null
@@ -776,7 +801,9 @@ class NegativeStorage(private val context: Context) {
     }
 
     private fun trimOldNegativesIfNeeded(maxKeep: Int = 40) {
-        trimCommittedNegativesInDir(negativesDir, maxKeep)
+        coordinator.runSerialized {
+            trimCommittedNegativesInDir(negativesDir, maxKeep)
+        }
     }
 
     private fun decodeOrientedBitmap(path: String, maxEdge: Int): Bitmap? {
