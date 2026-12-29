@@ -22,7 +22,12 @@
   - **Android 官方单轨 `pro` OTA `v2.9.55 (Build 98)`**（Tag `android-v2.9.55-b98`，GitHub `Latest`，耗时 `9m23s`）：`Ag47-Android-v2.9.55-Build98.apk`（`16,569,801 B`，SHA-256 `13f4fa2750fb3c19aa27bc02950cd0402f1e7a300cc0094763f278e23fd752b8`，Manifest `a1515c700ac79c178401d028faee2a33ad5c004c54d497fae77ef891f37e8c5d` / Sig `be9743c23b5b970463555bf274d3ef0cc817af708723c9e9aae9c7ded67acec2` 三源一致，ECDSA P-256 `Verified OK`，19 语种，10 档 `.agdelta`，`b97→b98` = `5,156,889 B`，TOS `HEAD 200` / `Range 206`；Fail-Closed TOS/CF 均 `HTTP 404`）。
   - **官网 `https://ag47.foxlaoy.com/`**：Worker `fc700b77-2f8f-4934-ae19-3e46d623c999`，返回 `2.9.55 / Build 98 / android-v2.9.55-b98`，`/support` 实测含中英 `sRGB 8-bit` 口径说明。
   - **iOS App Store `1.0.4 (Build 78)`**（严格先上传 `b78` 并确认 `VALID` 后，再撤回 `b77` 提审单 `9534a69c-bd00-40dd-86e0-d0f1462433b9` 重提）：`Ag47.ipa`（`10,296,533 B`，SHA-256 `e98cd689702d32491ff1ddf252afd3674270e7a79f7208e4aca916ef34204d74`），Build ID `f844dfb3-751a-4868-9126-db8ab079b300`（`VALID`），Version ID `4a037699-6043-4b42-a119-c2e295a903ef`，新提审单 `190a13c0-db85-46c5-b430-3c7ab2db3704`（`WAITING_FOR_REVIEW`，`19/19` 校验 `missing_R2=[] empty_wn=[] trademark=[] ja_leaks=[]`）。
-  - **未变更 / 保留项**：Google Play `alpha` 保持 `v2.9.53 (b96)`（按 3 天合批节奏推进）；`iOS` 满库全星标保护本轮为源码核验 + 既有 `123/123` 通过（尚未补专门的 60 张满库单测）。
+  - **未变更 / 保留项与客观备注**：Google Play `alpha` 保持 `v2.9.53 (b96)`（按 3 天合批节奏推进）；`iOS` 满库全星标保护本轮为源码核验 + 既有 `123/123` 通过（尚未补专门的 60 张满库单测）；真机拍摄/低内存曲线与实际 StoreKit / 授权续租仍待真机端到端观察。
+  - **归档与守护状态补记（`14:36–15:09 CST`）**：
+    - 官网快照与更新日志同步提交 `c20d93b`（`main` 与 `weekly/android-2026-W52` 已快进对齐）；`git rev-list --count android-v2.9.55-b98..HEAD -- android/` = `0`（今晚 `00:00 CST` Cron 将自动跳过）。
+    - Google Drive 日报：`2026-12-29 Ag47每日更新报告.md`（ID `19htzoQDkq0bTxLyP7XiDTkbT8q_6ZZW7`，`dups=0`）。
+    - 后台守护复核：检查发现原每日 `00:00 CST` 自动 OTA Cron（`task-23715`）已为 `CLEARED` 状态，已按 `@foxlaoy msg 1530` 原授权重挂 **`task-25252`**（`0 0 * * *`，单轨 `pro`）；0-Token Telegram 桥保持唯一在线（`task-25262`）。
+    - `GLOBAL_MEMORY.md` 已更新时间戳与 `Ag47` 状态行（未改其他项目条目，总大小 `12,729 B`）。
 
 ## [iOS 1.0.4 (Build 77) · Android v2.9.54 (Build 97) 文案与口径 P0 修正重提] - 2026-12-28（`927c04b` · Tag `android-v2.9.54-b97` · 官方单轨 OTA + 官网 + App Store 重提）
 
