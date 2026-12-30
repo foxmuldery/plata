@@ -2219,7 +2219,8 @@ struct CameraScreenView: View {
             editorLoad = nil
             quickStore.mutate { $0.openLatest() }
             exitQuickSnap()
-            presentEditor(image: image, stock: quickSnapStock, filter: .off, format: format,
+            let alignedFormat = format.orientedForDimensions(width: image.size.width, height: image.size.height)
+            presentEditor(image: image, stock: quickSnapStock, filter: .off, format: alignedFormat,
                           printRoom: false, negativeID: recent?.id)
         }
     }

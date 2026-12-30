@@ -3744,4 +3744,14 @@ extension PlataEngineTests {
         XCTAssertGreaterThan(proMax34.photo.width, 320)
         XCTAssertGreaterThan(proMax34.photo.height, 430)
     }
+
+    func testLandscapeImportAndOpenFormatAlignment() {
+        XCTAssertEqual(EaselFormat.threeFour.orientedForDimensions(width: 4032, height: 3024), .fourThree)
+        XCTAssertEqual(EaselFormat.twoThree.orientedForDimensions(width: 4500, height: 3000), .threeTwo)
+        XCTAssertEqual(EaselFormat.fourThree.orientedForDimensions(width: 3024, height: 4032), .threeFour)
+        XCTAssertEqual(EaselFormat.threeTwo.orientedForDimensions(width: 3000, height: 4500), .twoThree)
+        XCTAssertEqual(EaselFormat.closestToDimensions(width: 4032, height: 3024), .fourThree)
+        XCTAssertEqual(EaselFormat.closestToDimensions(width: 3840, height: 2160), .cinemaWide)
+        XCTAssertEqual(EaselFormat.closestToDimensions(width: 3000, height: 3000), .square)
+    }
 }

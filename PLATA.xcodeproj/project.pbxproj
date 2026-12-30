@@ -26,6 +26,7 @@
 		301D87C61F3D78E50A63FF8E /* CameraSessionManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 77444DD98F08DB620D99E021 /* CameraSessionManager.swift */; };
 		35B849887B3D1D64C97FF7D6 /* StoreReviewPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = 55B138607E6DADA849B13305 /* StoreReviewPolicy.swift */; };
 		3A70F32784ABB5FF7C861FD3 /* RecipeShareCodec.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7EC8A22D6955E86F742CDA70 /* RecipeShareCodec.swift */; };
+		3E49B47325FBF84E4527800B /* DarkroomStudioRedesignComponents.swift in Sources */ = {isa = PBXBuildFile; fileRef = 392938EE53A1594732602F4D /* DarkroomStudioRedesignComponents.swift */; };
 		4056511E884911F9869F2CC6 /* detent_tick.wav in Resources */ = {isa = PBXBuildFile; fileRef = D374D287EDF7F8A2ECFA54D4 /* detent_tick.wav */; };
 		42C543B5F81E564913963368 /* PlataObjCExceptionGuard.m in Sources */ = {isa = PBXBuildFile; fileRef = 8651EC7AB0B192195FBE92B4 /* PlataObjCExceptionGuard.m */; };
 		43BE613241C7A7037F692CFC /* vernier_zero.wav in Resources */ = {isa = PBXBuildFile; fileRef = 42F7CCF122E3D5BDAAD9ABF1 /* vernier_zero.wav */; };
@@ -139,6 +140,7 @@
 		338FB4565A0F301B1CD5DB3D /* shutter_release.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = shutter_release.wav; sourceTree = "<group>"; };
 		352C450A3407E592029BEAD4 /* zh-Hans */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = "zh-Hans"; path = "zh-Hans.lproj/InfoPlist.strings"; sourceTree = "<group>"; };
 		36DF3A6550F018A3896C5DB7 /* plata_l10n_9lang.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = plata_l10n_9lang.json; sourceTree = "<group>"; };
+		392938EE53A1594732602F4D /* DarkroomStudioRedesignComponents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DarkroomStudioRedesignComponents.swift; sourceTree = "<group>"; };
 		39AF7E6DA40C2C2C4596C061 /* NegativeVault.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NegativeVault.swift; sourceTree = "<group>"; };
 		3F113645A702D952D0674478 /* QuickSnapScreenView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QuickSnapScreenView.swift; sourceTree = "<group>"; };
 		3F77ADA9A6476AD4672A2104 /* MonochromeShaders.metal */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.metal; path = MonochromeShaders.metal; sourceTree = "<group>"; };
@@ -378,6 +380,7 @@
 				68991153A87BE84FB3F2EABD /* ContactSheetView.swift */,
 				700C0072F451BFC6389E0613 /* DarkroomPaywallSheet.swift */,
 				CB628ED3DA7EA70A8BFCC362 /* DarkroomScreenView.swift */,
+				392938EE53A1594732602F4D /* DarkroomStudioRedesignComponents.swift */,
 				1297CF8E79624009D65D344C /* DiagnosticsAboutSheet.swift */,
 				DE96F663149FD9EFC1EB240D /* FilmBoxArtView.swift */,
 				8D7B2DF5256C83B99AB504FA /* FilmCatalogSheet.swift */,
@@ -600,6 +603,7 @@
 				1FB59F14CCF32C53E377BA6E /* ContactSheetView.swift in Sources */,
 				AC4349121B3CFE17167F9135 /* DarkroomPaywallSheet.swift in Sources */,
 				D18AD0E9F5C127110A16DC59 /* DarkroomScreenView.swift in Sources */,
+				3E49B47325FBF84E4527800B /* DarkroomStudioRedesignComponents.swift in Sources */,
 				1E3B887E13F68F8B0EF2A63A /* DiagnosticsAboutSheet.swift in Sources */,
 				B053E4B3CAFC245BBF6E0CB5 /* FilmBoxArtView.swift in Sources */,
 				D7FA082C85A9E1866F3777D5 /* FilmCatalogSheet.swift in Sources */,
