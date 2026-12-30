@@ -2,6 +2,24 @@
 
 > 记录 Ag47（iOS / Android / 官网）已合入主干（`main`）及正式发版的核心功能与稳定性修复。
 
+## [Android v2.9.58 (Build 101) 官方单轨 `pro` OTA + 官网热更新（回滚 `b100` 改版，仅保留灵动岛/顶部光缝灯）] - 2026-12-30（`45f5527` · Tag `android-v2.9.58-b101`）
+
+### 按 `@foxlaoy msg 1950 / 1980 / 1987` 决策：先紧急回滚 `v2.9.57 (b100)` 至 `v2.9.56 (b99)`，再发布仅替换顶部灯光并保留全部原版控件的新版；App Store（在审 `1.0.4 b78`）与 Google Play `alpha`（`b96`）保持暂缓
+
+- **恢复原版 UI + 仅改灵动岛 / 顶部光学灯**
+  - 暗房与装裱室全部布局、材质与控件完整恢复为 `v2.9.56 (Build 99)`（`053634d`）原貌。
+  - 仅移除竖屏挂式放大头与轨道射灯，替换为 `DynamicIslandLampOverlay`（iOS）与 `AndroidStudioTopLightOverlay`（Android），**光线严格垫在钢尺画架与白卡画作后方**，零压画面、零发灰。
+- **细节与文案修正**
+  - 装裱室竖屏顶部「`• Ag47 · 装裱室`」改用 `ZStack` / `Box` 真水平居中。
+  - 导出规格「归档」更名为语义清晰的 **`4K 原图`**（保留 `archiveFull` / `ARCHIVE_FULL` 存储键兼容），并补齐双端 19 语种词条（`4K 原图`、`精调`）。
+  - 保留横幅底片打开自动匹配（`orientedForDimensions`）。
+- **验证门禁与线上产物**
+  - 预发测试：iOS `PLATATests` **`124/124 PASS`**（`0` 失败，`106.33s`）；Android 三变体单测 **`525/525 PASS`**（`175/175/175`，`0` 失败）；`scripts/test_delivery.py` **`7/7 PASS`**；4 张真实 iOS 模拟器截图（`iPhone 16 Pro` + `iPhone 17e`）已获 `@foxlaoy` 确认（`msg 1987`）。
+  - **Android 官方单轨 `pro` OTA `v2.9.58 (Build 101)`**（Tag `android-v2.9.58-b101`，GitHub `Latest`，未发 `--track free`）：`Ag47-Android-v2.9.58-Build101.apk`（`16,570,985 B`，SHA-256 `5997a9e8bda0fbf60f220c4da08067eca8b68e609f98cbe5bebe78425390e744`）；Manifest `f5b617fa87b2711db919ba3aa438e5f6b7c25e0959b84c4a9150900dd7eaea46` / Sig `fde05ae41abe614e554e4ecec23aca2f267f8be791003fc0a94c0877b4d48d47` 三源（TOS / CF / GH）逐字节一致，ECDSA P-256 **`Verified OK`**，**`10/10` `.agdelta` 增量包（`b91–b100 → b101`）**，19 语种 `notesI18n` 与真实中文 `notes`。
+  - **官网 `https://ag47.foxlaoy.com/`**：Cloudflare Worker `054acb0b-ec91-443c-82e9-7e213f55b46e`，返回 `2.9.58 / Build 101 / android-v2.9.58-b101`。
+  - **APK 归档**：已回存主库 `/Users/tusun/Downloads/plata/android/Ag47-Android-v2.9.58-Build101.apk`（SHA-256 校验一致）。
+- **客观备注**：本机无 `download.hisscraft.com` 阿里云 OSS 凭证（返回 `403`），本次 `hisscraftHk=false` 走 `TOS → CF → GH` 标准三源；`v2.9.57 (b100)` 已保持 `Pre-release`（含 `b100 → b101` 增量包便于少量已装机用户 5 MB 回切）。
+
 ## [Android v2.9.57 (Build 100) 官方单轨 `pro` OTA + 官网热更新] - 2026-12-30（`96ce046`、`053634d`、`8599dcf` · Tag `android-v2.9.57-b100`）
 
 ### 按 `@foxlaoy msg 1937` 策略仅推送 Android 官方单轨 `pro` OTA 与官网更新；App Store（在审 `1.0.4 b78`）与 Google Play `alpha`（`b96`）均保持暂缓，待下个 3 天合批窗口推进
