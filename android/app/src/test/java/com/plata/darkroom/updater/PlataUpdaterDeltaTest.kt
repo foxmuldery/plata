@@ -1,6 +1,7 @@
 package com.plata.darkroom.updater
 
 import kotlinx.coroutines.runBlocking
+import com.plata.darkroom.HkRoute
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -423,7 +424,19 @@ class PlataUpdaterDeltaTest {
         assertEquals("android-v2.9.6-b49", PlataAppUpdater.extractReleaseTag(ghUrl))
         assertEquals("android-v2.9.6-b49", PlataAppUpdater.extractReleaseTag(proxyUrl))
 
-        val apkCandidates = PlataAppUpdater.buildDownloadCandidates(ghUrl)
+        val hk = "https://download.hisscraft.com/ag47/ota/" + ghUrl.substringAfter("/download/")
+        assertEquals(HkRoute.FIRST, HkRoute.current(true, HkRoute.country("t=1\nloc=CN\n")))
+        assertEquals(HkRoute.BACKUP, HkRoute.current(true, HkRoute.country("loc=HK\n")))
+        assertEquals(HkRoute.FIRST, HkRoute.current(true, HkRoute.country("loc=XX\n")))
+        assertEquals(HkRoute.FIRST, HkRoute.current(true, HkRoute.country("loc=JP/other")))
+        assertEquals(HkRoute.BACKUP, HkRoute.current(true, "JP"))
+        assertEquals(HkRoute.OFF, HkRoute.current(false, "CN"))
+        assertEquals(listOf(hk, proxyUrl, ghUrl), PlataAppUpdater.buildDownloadCandidates(ghUrl, HkRoute.FIRST))
+        assertEquals(listOf(proxyUrl, hk, ghUrl), PlataAppUpdater.buildDownloadCandidates(ghUrl, HkRoute.BACKUP))
+        for (bad in listOf(hk.replace("ag47/", "co27/"), hk.replace("Build49", "Build40"), hk + "?x", hk + "#x", hk.replace("https:", "http:"))) {
+            assertFalse(PlataAppUpdater.isTrustedUpdateUrl(bad))
+        }
+        val apkCandidates = PlataAppUpdater.buildDownloadCandidates(ghUrl, HkRoute.OFF)
         assertEquals(
             "Full APK candidates must skip default TOS endpoint and prioritize Cloudflare -> GitHub",
             listOf(proxyUrl, ghUrl),

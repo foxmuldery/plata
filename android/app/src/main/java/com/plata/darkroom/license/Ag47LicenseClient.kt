@@ -41,7 +41,8 @@ class Ag47LicenseClient(
     private val embeddedPublicKeyB64: String = Ag47LicenseCore.EMBEDDED_ED25519_PUBLIC_KEY_B64,
     private val expectedAppId: String = Ag47LicenseCore.APP_ID,
     private val connectTimeoutMs: Int = Ag47LicenseCore.DEFAULT_FAILOVER_TIMEOUT_MS,
-    private val readTimeoutMs: Int = Ag47LicenseCore.DEFAULT_FAILOVER_TIMEOUT_MS
+    private val readTimeoutMs: Int = Ag47LicenseCore.DEFAULT_FAILOVER_TIMEOUT_MS,
+    private val routeProduction: Boolean = false
 ) {
 
     val apiCandidates: List<String> = Ag47LicenseCore.resolveLicenseApiCandidates(baseUrl, fallbackUrls)
@@ -249,6 +250,8 @@ class Ag47LicenseClient(
         val bodyJson = MinimalJson.buildObject(
             listOf(
                 "rawCode" to canonicalCode,
+                "app_id" to expectedAppId,
+                "platform" to "Android",
                 "target_fp_hash" to cleanTarget
             )
         )
@@ -402,7 +405,10 @@ class Ag47LicenseClient(
     private fun postJsonWithFailover(path: String, jsonBody: String): HttpResp? {
         if (apiCandidates.isEmpty()) return null
         var lastServer5xx: HttpResp? = null
-        for (candidate in apiCandidates) {
+        val ordered = if (routeProduction && apiCandidates.firstOrNull() == Ag47LicenseCore.LICENSE_API_BASE) {
+            com.plata.darkroom.HkRoute.forRequest().order("https://auth.hisscraft.com", apiCandidates)
+        } else apiCandidates
+        for (candidate in ordered) {
             val resp = postJsonSingle(candidate, path, jsonBody)
             if (resp == null) {
                 continue // network error or 6s timeout -> fail over to next endpoint
@@ -423,6 +429,7 @@ class Ag47LicenseClient(
             val url = URL("$cleanBase$path")
             conn = (url.openConnection() as HttpURLConnection).apply {
                 requestMethod = "POST"
+                instanceFollowRedirects = false
                 connectTimeout = connectTimeoutMs
                 readTimeout = readTimeoutMs
                 doOutput = true
