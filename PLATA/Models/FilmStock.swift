@@ -600,7 +600,11 @@ enum PrintExportPreset: String, CaseIterable, Identifiable, Codable, Sendable {
     var id: String { rawValue }
 
     var localizedLabel: String {
-        PlataL10n.translate(rawValue)
+        switch self {
+        case .social1440:  return PlataL10n.translate("社媒1440")
+        case .moments2K:   return "2K"
+        case .archiveFull: return PlataL10n.translate("4K 原图")
+        }
     }
 
     var longEdge: Int {

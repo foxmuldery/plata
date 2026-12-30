@@ -89,7 +89,6 @@ import com.plata.darkroom.model.trf
 import com.plata.darkroom.ui.components.Ag47ProMicroBadge
 import com.plata.darkroom.ui.components.AndroidStudioTopLightOverlay
 import com.plata.darkroom.ui.components.CrimsonPilotDot
-import com.plata.darkroom.ui.components.DarkroomLiveFilmStrip
 import com.plata.darkroom.ui.components.EnlargerHeadAssembly
 import com.plata.darkroom.ui.components.ExposeShutterButton
 import com.plata.darkroom.ui.components.KnurledVernierSlider
@@ -159,7 +158,6 @@ fun DarkroomScreen(
     negativeCount: Int = 0,
     onStepNegative: (Int) -> Unit = {},
     hasProAccess: Boolean = false,
-    isStockUnlocked: (String) -> Boolean = { true },
     activeToningCardId: String? = null,
     pinnedToningCardSlots: Map<Int, String> = emptyMap(),
     onApplyToningCard: (FilmRecipe) -> Unit = {},
@@ -264,8 +262,8 @@ fun DarkroomScreen(
                     onQuickFixOpticalBlock()
                 },
                 onSwipeNegative = onStepNegative,
-                bladeThickness = 1.dp,
-                overhang = 0.dp
+                bladeThickness = adaptiveBladeThickness,
+                overhang = adaptiveOverhang
             )
 
             if (!statusBanner.isNullOrEmpty()) {
@@ -275,7 +273,7 @@ fun DarkroomScreen(
                         .padding(top = 6.dp)
                         .clip(RoundedCornerShape(16.dp))
                         .background(Color(0xDD141518))
-                        .border(0.9.dp, Color(0xFFA83232).copy(alpha = 0.8f), RoundedCornerShape(16.dp))
+                        .border(0.9.dp, PlataColors.MechanicalRed.copy(alpha = 0.8f), RoundedCornerShape(16.dp))
                         .padding(horizontal = 14.dp, vertical = 6.dp)
                 ) {
                     Text(
@@ -288,6 +286,87 @@ fun DarkroomScreen(
                 }
             }
         }
+
+            // 3. Pure Centered Easel Format Strip + compact negative stepper pill when batch > 1
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 2.dp),
+                horizontalArrangement = Arrangement.spacedBy(if (negativeCount > 1) 6.dp else 14.dp, Alignment.CenterHorizontally),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                EaselAspectRatio.entries.forEach { ratio ->
+                    val isOn = params.aspectRatio == ratio
+                    Box(
+                        modifier = Modifier
+                            .heightIn(min = adaptiveAspectHeight)
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(if (isOn) Color.White.copy(alpha = 0.08f) else Color.Transparent)
+                            .clickable {
+                                audio.playSwitchSnap()
+                                onSelectAspectRatio(ratio)
+                            }
+                            .padding(horizontal = if (negativeCount > 1) 8.dp else 10.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = ratio.label,
+                            color = if (isOn) Color.White else PlataColors.TextMuted,
+                            fontSize = 11.sp,
+                            fontWeight = if (isOn) FontWeight.Bold else FontWeight.Normal,
+                            fontFamily = FontFamily.Monospace,
+                            maxLines = 1
+                        )
+                    }
+                }
+                if (negativeCount > 1) {
+                    val clampedIdx = activeNegativeIndex.coerceIn(0, (negativeCount - 1).coerceAtLeast(0))
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50))
+                            .background(Color.White.copy(alpha = 0.06f))
+                            .border(0.6.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(50))
+                            .padding(horizontal = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(width = 24.dp, height = 28.dp)
+                                .clickable { onStepNegative(-1) },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = "‹",
+                                color = if (clampedIdx > 0) PlataMaterialColors.SatinSilverLight else PlataMaterialColors.DimEngraving.copy(alpha = 0.35f),
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                        Text(
+                            text = "${clampedIdx + 1}/$negativeCount",
+                            color = PlataMaterialColors.EngravedLabel,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            fontFamily = FontFamily.Monospace,
+                            maxLines = 1
+                        )
+                        Box(
+                            modifier = Modifier
+                                .size(width = 24.dp, height = 28.dp)
+                                .clickable { onStepNegative(1) },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = "›",
+                                color = if (clampedIdx < negativeCount - 1) PlataMaterialColors.SatinSilverLight else PlataMaterialColors.DimEngraving.copy(alpha = 0.35f),
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                }
+            }
         }
         }
 
@@ -305,41 +384,171 @@ fun DarkroomScreen(
                 .padding(horizontal = if (compact) 11.dp else 14.dp, vertical = if (compact) 8.dp else 6.dp),
             verticalArrangement = Arrangement.spacedBy(if (compact) 9.dp else adaptiveDeckSpacing)
         ) {
-            // Row 0: Proposal C Live 8-Film Quick-Switch Strip (replaces slow dropdown & low-frequency aspect row)
-            DarkroomLiveFilmStrip(
-                currentNegative = currentNegative,
-                params = params,
-                physicalFilms = physicalFilms,
-                stockDisplayName = stockDisplayName,
-                activeNegativeIndex = activeNegativeIndex,
-                negativeCount = negativeCount,
-                isStockUnlocked = isStockUnlocked,
-                onSelectFilm = { stock ->
-                    audio.playDetentTick()
-                    if (onSelectQuickRecipe != null) {
-                        onSelectQuickRecipe(stock)
-                    } else {
-                        onOpenFilmCatalog()
+            // Row 0: Unified Master Silver Preset Selector (Tap = Inline Quick Strip, Long-Press = Full Cabinet) + Optical Filter Bead Cycler
+            var showInlineFilmStrip by remember { mutableStateOf(false) }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                val stockInteraction = remember { MutableInteractionSource() }
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = adaptiveFilmRowHeight)
+                        .machinedPressFeedback(stockInteraction, pressedScale = 0.96f, pressTravelDp = 0.8.dp)
+                        .sculptedKeyBackground(cornerRadius = 9.dp, isDepressed = showInlineFilmStrip)
+                        .clip(RoundedCornerShape(9.dp))
+                        .combinedClickable(
+                            interactionSource = stockInteraction,
+                            indication = null,
+                            onClick = {
+                                audio.playFilterClick()
+                                if (recipes.isNotEmpty() && onSelectQuickRecipe != null) {
+                                    showInlineFilmStrip = !showInlineFilmStrip
+                                } else {
+                                    onOpenFilmCatalog()
+                                }
+                            },
+                            onLongClick = {
+                                audio.playFilterClick()
+                                onOpenFilmCatalog()
+                            }
+                        )
+                        .padding(horizontal = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text(
+                            text = stockDisplayName,
+                            color = Color.White,
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1
+                        )
+                        if (stockDisplayName != params.baseRecipeName) {
+                            Text(
+                                text = "· ${params.baseRecipeName}",
+                                color = PlataMaterialColors.DimEngraving,
+                                fontSize = 9.5.sp,
+                                fontFamily = FontFamily.Monospace,
+                                maxLines = 1
+                            )
+                        }
                     }
-                },
-                onOpenFilmCatalog = {
-                    audio.playFilterClick()
-                    onOpenFilmCatalog()
-                },
-                onSelectAspectRatio = { ratio ->
-                    audio.playSwitchSnap()
-                    onSelectAspectRatio(ratio)
-                },
-                onCycleColorFilter = {
-                    audio.playFilterClick()
-                    onCycleColorFilter()
-                },
-                onOpenFilterCatalog = {
-                    audio.playFilterClick()
-                    onOpenFilterCatalog()
-                },
-                onStepNegative = onStepNegative
-            )
+                    Text(
+                        text = if (showInlineFilmStrip) "▲" else "▼",
+                        color = if (showInlineFilmStrip) Color.White else PlataMaterialColors.DimEngraving,
+                        fontSize = 9.sp
+                    )
+                }
+
+                // Optical Contrast Filter Glass Bead Cycler
+                val filterInteraction = remember { MutableInteractionSource() }
+                Row(
+                    modifier = Modifier
+                        .heightIn(min = adaptiveFilmRowHeight)
+                        .machinedPressFeedback(filterInteraction, pressedScale = 0.96f, pressTravelDp = 0.8.dp)
+                        .sculptedKeyBackground(cornerRadius = 9.dp)
+                        .clip(RoundedCornerShape(9.dp))
+                        .combinedClickable(
+                            interactionSource = filterInteraction,
+                            indication = null,
+                            onClick = {
+                                audio.playFilterClick()
+                                onCycleColorFilter()
+                            },
+                            onLongClick = {
+                                audio.playFilterClick()
+                                onOpenFilterCatalog()
+                            }
+                        )
+                        .padding(horizontal = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    OpticalGlassLensBead(filter = params.colorFilter, diameter = 13.dp)
+                    Text(
+                        text = tr(params.colorFilter.labelZh),
+                        color = if (params.colorFilter == OpticalColorFilter.OFF) PlataMaterialColors.SatinSilverLight else Color.White,
+                        fontSize = 10.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1
+                    )
+                }
+            }
+
+            // Row 0.5 (#870): Inline Quick Film Emulsion Strip (strictly the 8 physical silver-gelatin films — zero toning cards)
+            if (showInlineFilmStrip && physicalFilms.isNotEmpty() && onSelectQuickRecipe != null) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    physicalFilms.forEach { stock ->
+                        val isCurrent = stock.id == params.baseRecipeId
+                        Row(
+                            modifier = Modifier
+                                .heightIn(min = 28.dp)
+                                .sculptedKeyBackground(
+                                    cornerRadius = 7.dp,
+                                    isDepressed = isCurrent,
+                                    accentBorderColor = if (isCurrent) Color.White.copy(alpha = 0.65f) else null
+                                )
+                                .clip(RoundedCornerShape(7.dp))
+                                .clickable {
+                                    audio.playDetentTick()
+                                    onSelectQuickRecipe(stock)
+                                }
+                                .padding(horizontal = 9.dp, vertical = 3.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.5.dp)
+                        ) {
+                            if (isCurrent) {
+                                CrimsonPilotDot(size = 4.5.dp, glow = false)
+                            }
+                            Text(
+                                text = stock.name,
+                                color = if (isCurrent) Color.White else PlataColors.BrushedSilver,
+                                fontSize = 9.8.sp,
+                                fontWeight = if (isCurrent) FontWeight.Black else FontWeight.SemiBold,
+                                fontFamily = FontFamily.Monospace,
+                                maxLines = 1
+                            )
+                        }
+                    }
+
+                    // Jump straight into full Proposal D Cabinet pre-loaded with this Darkroom photo
+                    Box(
+                        modifier = Modifier
+                            .heightIn(min = 28.dp)
+                            .clip(RoundedCornerShape(7.dp))
+                            .background(PlataColors.MechanicalRed.copy(alpha = 0.88f))
+                            .border(0.7.dp, Color.White.copy(alpha = 0.28f), RoundedCornerShape(7.dp))
+                            .clickable {
+                                audio.playFilterClick()
+                                onOpenFilmCatalog()
+                            }
+                            .padding(horizontal = 10.dp, vertical = 3.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = "${tr("完整柜台")} ›",
+                            color = Color.White,
+                            fontSize = 9.8.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1
+                        )
+                    }
+                }
+            }
 
             // Row 0.75: Darkroom Quick Toning Cards Strip (auto-hidden when all 3 slots are empty to maximize preview height; bottom R key stays 1-tap accessible)
             if (hasAnyPinnedToningCard) {
@@ -430,14 +639,29 @@ fun DarkroomScreen(
             }
             }
 
-            // Row 1: Full-Width 1x4 Sleek Hairline Selector Keys (zero redundant caption line above!)
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .cncRecessedWell(cornerRadius = 11.dp)
-                    .padding(4.dp),
-                horizontalArrangement = Arrangement.spacedBy(7.dp)
-            ) {
+            // Row 1: Full-Width 1x4 Milled Mechanical Selector Keys (HIGHLIGHTS / SHADOWS / GRADE / GRAIN)
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Row(modifier = Modifier.fillMaxWidth()) {
+                    DarkroomParameter.entries.forEach { key ->
+                        val isSel = selectedParameter == key
+                        Text(
+                            text = tr(key.headerZh),
+                            color = if (isSel) Color.White else PlataColors.TextMuted,
+                            fontSize = 9.sp,
+                            fontWeight = if (isSel) FontWeight.SemiBold else FontWeight.Normal,
+                            modifier = Modifier.weight(1f),
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                            maxLines = 1
+                        )
+                    }
+                }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .cncRecessedWell(cornerRadius = 11.dp)
+                        .padding(4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(7.dp)
+                ) {
                     DarkroomParameter.entries.forEach { key ->
                         val isSel = selectedParameter == key
                         val valNum = params.valueOf(key)
@@ -501,6 +725,7 @@ fun DarkroomScreen(
                         }
                     }
                 }
+            }
 
             // Row 2: Full-Width Engraved Diamond-Knurled Vernier (-5 .. +5)
             KnurledVernierSlider(
@@ -615,7 +840,7 @@ fun DarkroomScreen(
                 ExposeShutterButton(
                     isExposing = false,
                     label = tr("出片"),
-                    subLabel = null,
+                    subLabel = "PRINT",
                     onClick = {
                         audio.playSwitchSnap()
                         onOpenPrintRoom()
@@ -750,8 +975,13 @@ fun DarkroomScreen(
             }
         } else {
             Box(modifier = Modifier.fillMaxSize()) {
+                // Optical enlarger lamp sits strictly BEHIND the top bar, photograph, and console
+                AndroidStudioTopLightOverlay(
+                    isGallerySpotlight = false,
+                    paperTone = params.paperTone
+                )
                 Column(modifier = Modifier.fillMaxSize()) {
-                    // 1. Compact quiet single-row top bar (top optical wash replaces bulky hanging enlarger head)
+                    // 1. Quiet single-row transparent top bar (replaces bulky hanging enlarger head)
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -799,10 +1029,6 @@ fun DarkroomScreen(
                     easelAndStrip(Modifier.fillMaxWidth().weight(1f))
                     controlBench(false)
                 }
-                AndroidStudioTopLightOverlay(
-                    isGallerySpotlight = false,
-                    paperTone = params.paperTone
-                )
             }
         }
     }

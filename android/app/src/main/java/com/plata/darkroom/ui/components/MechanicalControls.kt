@@ -1699,6 +1699,14 @@ fun PaperToningSwitch(
     var liveDragPx by remember { mutableStateOf<Float?>(null) }
 
     Column(modifier = modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(
+            text = tr(selectedTone.labelZh),
+            color = PlataMaterialColors.EngravedLabel,
+            fontSize = 10.sp,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = 1.2.sp
+        )
+        Spacer(modifier = Modifier.height(4.dp))
         Box(
             modifier = Modifier
                 .width(trackWidthDp)

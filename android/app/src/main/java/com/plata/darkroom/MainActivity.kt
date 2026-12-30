@@ -3396,7 +3396,6 @@ private fun PlataAppRoot(
                     negativeCount = negativeFiles.size,
                     onStepNegative = { delta -> stepNegative(delta) },
                     hasProAccess = hasProAccess,
-                    isStockUnlocked = { stockId -> recipeRepo.isStockUnlocked(stockId, hasProAccess) },
                     activeToningCardId = activeToningCardId,
                     pinnedToningCardSlots = pinnedToningCardSlots,
                     onApplyToningCard = { card ->

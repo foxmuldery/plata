@@ -362,7 +362,7 @@ enum class PrintExportPreset(
 ) {
     SOCIAL_1440("社媒1440", 1920, 90, 1.28f, true),
     MOMENTS_2K("2K", 2560, 92, 1.16f, true),
-    ARCHIVE_FULL("归档", 4624, 98, 1.00f, false);
+    ARCHIVE_FULL("4K 原图", 4624, 98, 1.00f, false);
 
     fun next(): PrintExportPreset {
         val all = entries

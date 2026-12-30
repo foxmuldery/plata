@@ -38,25 +38,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.AddPhotoAlternate
-import androidx.compose.material.icons.outlined.AspectRatio
-import androidx.compose.material.icons.outlined.CropRotate
 import androidx.compose.material.icons.outlined.DeleteOutline
-import androidx.compose.material.icons.outlined.LocalOffer
-import androidx.compose.material.icons.outlined.Lock
-import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.StarOutline
-import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.rounded.Star
-import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.graphics.BlendMode
-import androidx.compose.ui.graphics.CompositingStrategy
-import androidx.compose.ui.graphics.graphicsLayer
-import com.plata.darkroom.ui.components.AndroidStudioTopLightOverlay
-import com.plata.darkroom.ui.components.PrintRoomDockedDrawer
-import com.plata.darkroom.ui.components.PrintRoomMinimalDockButton
 import androidx.compose.material3.AlertDialog
+import com.plata.darkroom.ui.components.AndroidStudioTopLightOverlay
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -193,7 +179,6 @@ internal fun PrintRoomScreen(
     isBusyLoadingNegative: Boolean = false
 ) {
     var activeTab by remember { mutableStateOf(PrintStudioTab.MOUNT) }
-    var dockedDrawer by remember { mutableStateOf<PrintRoomDockedDrawer?>(null) }
     var pendingDeleteIdentity by remember { mutableStateOf<String?>(null) }
     var pendingDeleteWasStarred by remember { mutableStateOf(false) }
     var isSpecAccordionOpen by remember { mutableStateOf(false) }
@@ -355,18 +340,17 @@ internal fun PrintRoomScreen(
     val latestCrop by rememberUpdatedState(cropTransform)
     val latestOnCrop by rememberUpdatedState(onCropTransformChange)
 
-    val topBar: @Composable () -> Unit = {
-        Row(
+    val topBar: @Composable (Boolean) -> Unit = { showOpaqueBar ->
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(42.dp)
-                .background(galleryWallTop.copy(alpha = 0.55f))
-                .padding(horizontal = 16.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
+                .then(if (showOpaqueBar) Modifier.background(galleryWallTop.copy(alpha = 0.55f)) else Modifier)
+                .padding(horizontal = 16.dp)
         ) {
             Box(
                 modifier = Modifier
+                    .align(Alignment.CenterStart)
                     .height(38.dp)
                     .clickable {
                         audio.playFilterClick()
@@ -384,6 +368,7 @@ internal fun PrintRoomScreen(
             }
 
             Row(
+                modifier = Modifier.align(Alignment.Center),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
@@ -405,6 +390,7 @@ internal fun PrintRoomScreen(
 
             Box(
                 modifier = Modifier
+                    .align(Alignment.CenterEnd)
                     .height(38.dp)
                     .clickable {
                         audio.playFilterClick()
@@ -420,12 +406,14 @@ internal fun PrintRoomScreen(
                 )
             }
         }
+        if (showOpaqueBar) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(0.6.dp)
                 .background(warmHairline.copy(alpha = 0.08f))
         )
+        }
     }
 
     @Composable
@@ -531,12 +519,12 @@ internal fun PrintRoomScreen(
         val showBottomPill = showStepper || canToggleStarNegative || canDeleteNegative
         Box(
             modifier = stageMod
-                .background(
+                .then(
                     if (showHangingLamp) {
-                        Brush.verticalGradient(listOf(Color(0xFF282522), Color(0xFF1C1A18), Color(0xFF131211)))
-                    } else {
-                        Brush.verticalGradient(listOf(Color.Transparent, Color(0xFF141210)))
-                    }
+                        Modifier.background(
+                            Brush.verticalGradient(listOf(Color(0xFF282522), Color(0xFF1C1A18), Color(0xFF131211)))
+                        )
+                    } else Modifier
                 )
                 .pointerInput(activeTab, negativeCount) {
                     if (negativeCount <= 1 || activeTab != PrintStudioTab.MOUNT) return@pointerInput
@@ -571,7 +559,7 @@ internal fun PrintRoomScreen(
                 }
         ) {
             if (showHangingLamp) {
-            // Soft-feathered Multi-Layer Architectural Museum Wall-Wash Beam (landscape only; portrait uses top optical wash!)
+            // Soft-feathered Multi-Layer Architectural Museum Wall-Wash Beam (zero hard polygon edges)
             Canvas(modifier = Modifier.fillMaxSize()) {
                 val topCx = size.width * 0.5f
                 val lampY = 34.dp.toPx()
@@ -821,12 +809,7 @@ internal fun PrintRoomScreen(
             BoxWithConstraints(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(
-                        start = 28.dp,
-                        end = 28.dp,
-                        top = if (showHangingLamp) 38.dp else 16.dp,
-                        bottom = if (showBottomPill) 34.dp else 14.dp
-                    ),
+                    .padding(start = 28.dp, end = 28.dp, top = if (showHangingLamp) 38.dp else 16.dp, bottom = if (showBottomPill) 34.dp else 14.dp),
                 contentAlignment = Alignment.Center
             ) {
             val safeRatio = resolvedRatio.coerceIn(0.35f, 3.2f)
@@ -2313,7 +2296,7 @@ internal fun PrintRoomScreen(
                             Text(
                                 text = if (isExposing) tr("正在冲印...")
                                 else if (isPrintLocked) (lockedExportButtonLabel ?: tr("解锁 Ag47+ 并导出"))
-                                else tr("冲印保存"),
+                                else "${tr("冲印保存")} · EXPOSE",
                                 color = Color.White,
                                 fontSize = 13.sp,
                                 fontWeight = FontWeight.Bold,
@@ -2338,7 +2321,7 @@ internal fun PrintRoomScreen(
             val consoleW = (maxWidth * 0.44f).coerceIn(356.dp, 404.dp)
             Row(modifier = Modifier.fillMaxSize()) {
                 Column(modifier = Modifier.weight(1f).fillMaxHeight()) {
-                    topBar()
+                    topBar(true)
                     previewStage(Modifier.fillMaxWidth().weight(1f), true)
                 }
                 // 3-Zone Architectural Landscape Framing Console (Pinned Top Bar | Vertically Balanced 4×2 Grid | Pinned Bottom EXPOSE Dock)
@@ -2390,312 +2373,26 @@ internal fun PrintRoomScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(
-                        Brush.verticalGradient(listOf(Color(0xFF1E1B18), Color(0xFF161412), workbenchBg))
+                        Brush.verticalGradient(listOf(Color(0xFF282522), Color(0xFF1C1A18), Color(0xFF131211)))
                     )
             ) {
+                // Optical gallery spotlight sits strictly BEHIND the top bar, white mat, photograph, and bottom workbench
+                AndroidStudioTopLightOverlay(isGallerySpotlight = true)
                 Column(modifier = Modifier.fillMaxSize()) {
-                    // Proposal B Ultra-Minimal Gallery Top Bar (`‹ 相机` | `装帧室` | import icon + paper-ivory `保存`)
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(44.dp)
-                            .padding(horizontal = 16.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = tr("‹ 相机"),
-                            color = warmIvory.copy(alpha = 0.88f),
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Medium,
-                            modifier = Modifier
-                                .clickable {
-                                    audio.playFilterClick()
-                                    closeNoteEditorIfOpen()
-                                    onBackToCamera()
-                                }
-                                .padding(vertical = 8.dp)
-                        )
-                        Text(
-                            text = tr("装帧室"),
-                            color = warmIvory,
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.Medium,
-                            letterSpacing = 1.2.sp
-                        )
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.AddPhotoAlternate,
-                                contentDescription = tr("导入"),
-                                tint = warmIvory.copy(alpha = 0.78f),
-                                modifier = Modifier
-                                    .size(22.dp)
-                                    .clickable {
-                                        audio.playFilterClick()
-                                        onPickFromGallery()
-                                    }
-                            )
-                            Row(
-                                modifier = Modifier
-                                    .height(30.dp)
-                                    .shadow(4.dp, RoundedCornerShape(50))
-                                    .clip(RoundedCornerShape(50))
-                                    .background(warmIvory)
-                                    .clickable(enabled = !isExposing && !isPreparingShare && !isBusyLoadingNegative) {
-                                        onExposePrint(displaySource)
-                                    }
-                                    .padding(horizontal = 14.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                if (isExposing) {
-                                    CircularProgressIndicator(
-                                        modifier = Modifier.size(12.dp),
-                                        strokeWidth = 1.5.dp,
-                                        color = Color(0xFF1A1816)
-                                    )
-                                } else if (isPrintLocked) {
-                                    Icon(
-                                        imageVector = Icons.Outlined.Lock,
-                                        contentDescription = null,
-                                        tint = Color(0xFF1A1816),
-                                        modifier = Modifier.size(11.dp)
-                                    )
-                                }
-                                Text(
-                                    text = if (isExposing) tr("生成中") else tr("保存"),
-                                    color = Color(0xFF1A1816),
-                                    fontSize = 12.5.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    maxLines = 1
-                                )
-                            }
-                        }
-                    }
-
+                    topBar(false)
                     previewStage(Modifier.fillMaxWidth().weight(1f), false)
-
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .background(
-                                Brush.verticalGradient(listOf(Color(0xE6171412), workbenchBg))
-                            ),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                            .background(Brush.verticalGradient(listOf(Color(0xFF1B1815), workbenchBg))),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        if (lockedEmulsionSummary != null && onSwitchToFreeEmulsion != null) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 16.dp)
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .background(Color.White.copy(alpha = 0.04f))
-                                    .padding(horizontal = 10.dp, vertical = 5.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Outlined.Lock,
-                                    contentDescription = null,
-                                    tint = Color(0xFFD6C094),
-                                    modifier = Modifier.size(11.dp)
-                                )
-                                Text(
-                                    text = com.plata.darkroom.model.trf("当前底片含 Ag+ 效果（%@）", lockedEmulsionSummary),
-                                    color = Color(0xFFCCCCCC),
-                                    fontSize = 10.5.sp,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f)
-                                )
-                                Text(
-                                    text = tr("切回免费卷"),
-                                    color = warmIvory,
-                                    fontSize = 10.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(50))
-                                        .background(Color.White.copy(alpha = 0.10f))
-                                        .clickable {
-                                            audio.playFilmLoad()
-                                            onSwitchToFreeEmulsion()
-                                        }
-                                        .padding(horizontal = 8.dp, vertical = 3.dp)
-                                )
-                            }
-                        }
-
-                        if (dockedDrawer == null) {
-                            // Badge-free calm horizontal specimen strip with ivory underline & smooth right fade
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
-                                    .drawWithContent {
-                                        drawContent()
-                                        drawRect(
-                                            brush = Brush.horizontalGradient(
-                                                0.0f to Color.Black,
-                                                0.90f to Color.Black,
-                                                1.0f to Color.Transparent
-                                            ),
-                                            blendMode = BlendMode.DstIn
-                                        )
-                                    }
-                                    .horizontalScroll(rememberScrollState())
-                                    .padding(horizontal = 16.dp, vertical = 4.dp),
-                                horizontalArrangement = Arrangement.spacedBy(12.dp)
-                            ) {
-                                PrintMatStyle.entries.forEach { style ->
-                                    val isSel = (activeMat == style)
-                                    val unlocked = isMatStyleUnlocked(style)
-                                    Column(
-                                        horizontalAlignment = Alignment.CenterHorizontally,
-                                        verticalArrangement = Arrangement.spacedBy(5.dp),
-                                        modifier = Modifier.clickable {
-                                            audio.playSwitchSnap()
-                                            onSelectMatStyle(style)
-                                            closeNoteEditorIfOpen()
-                                        }
-                                    ) {
-                                        Box(modifier = Modifier.alpha(if (unlocked || isSel) 1f else 0.80f)) {
-                                            MiniatureFrameSpecimen(
-                                                style = style,
-                                                isSelected = isSel,
-                                                thumb = miniThumbImage,
-                                                bwFilter = bwFilter,
-                                                warmIvory = warmIvory,
-                                                isPortraitPhoto = resolvedRatio < 0.96f
-                                            )
-                                        }
-                                        Column(
-                                            horizontalAlignment = Alignment.CenterHorizontally,
-                                            verticalArrangement = Arrangement.spacedBy(2.5.dp)
-                                        ) {
-                                            Row(
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(3.dp)
-                                            ) {
-                                                if (!unlocked) {
-                                                    Icon(
-                                                        imageVector = Icons.Outlined.Lock,
-                                                        contentDescription = null,
-                                                        tint = Color(0xFFD6C094).copy(alpha = 0.85f),
-                                                        modifier = Modifier.size(8.dp)
-                                                    )
-                                                }
-                                                Text(
-                                                    text = tr(style.shortZh),
-                                                    color = if (isSel) warmIvory else engravedMuted,
-                                                    fontSize = 9.8.sp,
-                                                    fontWeight = if (isSel) FontWeight.SemiBold else FontWeight.Normal,
-                                                    maxLines = 1
-                                                )
-                                            }
-                                            Box(
-                                                modifier = Modifier
-                                                    .width(22.dp)
-                                                    .height(1.4.dp)
-                                                    .background(if (isSel) warmIvory else Color.Transparent)
-                                            )
-                                        }
-                                    }
-                                }
-                                Spacer(modifier = Modifier.width(6.dp))
-                            }
-                        } else {
-                            // Reuse existing Crop / Plaque+Spec workbench inside a quiet scrollable drawer
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .heightIn(max = 220.dp)
-                                    .verticalScroll(rememberScrollState())
-                                    .padding(top = 4.dp)
-                            ) {
-                                workbenchCenterBody(16.dp, false)
-                            }
-                        }
-
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(0.6.dp)
-                                .background(warmHairline.copy(alpha = 0.10f))
-                        )
-
-                        // Borderless 5-icon tool dock (`暗房 / 裁切 / 展签 / 规格 / 分享`)
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 8.dp)
-                                .padding(bottom = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            PrintRoomMinimalDockButton(
-                                icon = Icons.Outlined.Tune,
-                                label = tr("暗房"),
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                audio.playSwitchSnap()
-                                closeNoteEditorIfOpen()
-                                dockedDrawer = null
-                                onBackToDarkroom()
-                            }
-                            PrintRoomMinimalDockButton(
-                                icon = Icons.Outlined.CropRotate,
-                                label = tr("裁切"),
-                                isActive = dockedDrawer == PrintRoomDockedDrawer.CROP,
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                audio.playFilterClick()
-                                val next = if (dockedDrawer == PrintRoomDockedDrawer.CROP) null else PrintRoomDockedDrawer.CROP
-                                dockedDrawer = next
-                                activeTab = if (next == PrintRoomDockedDrawer.CROP) PrintStudioTab.CROP else PrintStudioTab.MOUNT
-                                isSpecAccordionOpen = false
-                                closeNoteEditorIfOpen()
-                            }
-                            PrintRoomMinimalDockButton(
-                                icon = Icons.Outlined.LocalOffer,
-                                label = tr("展签"),
-                                isActive = dockedDrawer == PrintRoomDockedDrawer.PLAQUE,
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                audio.playFilterClick()
-                                val next = if (dockedDrawer == PrintRoomDockedDrawer.PLAQUE) null else PrintRoomDockedDrawer.PLAQUE
-                                dockedDrawer = next
-                                activeTab = PrintStudioTab.MOUNT
-                                isSpecAccordionOpen = (next != null)
-                                if (next == null) closeNoteEditorIfOpen()
-                            }
-                            PrintRoomMinimalDockButton(
-                                icon = Icons.Outlined.AspectRatio,
-                                label = tr("规格"),
-                                isActive = dockedDrawer == PrintRoomDockedDrawer.SPEC,
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                audio.playFilterClick()
-                                val next = if (dockedDrawer == PrintRoomDockedDrawer.SPEC) null else PrintRoomDockedDrawer.SPEC
-                                dockedDrawer = next
-                                activeTab = PrintStudioTab.MOUNT
-                                isSpecAccordionOpen = (next != null)
-                                closeNoteEditorIfOpen()
-                            }
-                            PrintRoomMinimalDockButton(
-                                icon = Icons.Outlined.Share,
-                                label = if (isPreparingShare) tr("生成中") else tr("分享"),
-                                isLoading = isPreparingShare,
-                                enabled = !isPreparingShare && !isExposing && !isBusyLoadingNegative,
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                onShareCurrentPrint(displaySource)
-                            }
-                        }
+                        Box(modifier = Modifier.fillMaxWidth().height(0.8.dp).background(warmHairline.copy(alpha = 0.15f)))
+                        workbenchHeaderBar(16.dp, false)
+                        workbenchCenterBody(16.dp, false)
+                        workbenchActionDock(16.dp, false)
                     }
                 }
-                AndroidStudioTopLightOverlay(isGallerySpotlight = true)
             }
         }
     }
