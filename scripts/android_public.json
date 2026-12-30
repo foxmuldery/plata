@@ -1,13 +1,13 @@
 {
-  "tag_name": "android-v2.9.55-b98",
+  "tag_name": "android-v2.9.57-b100",
   "draft": false,
   "prerelease": false,
-  "published_at": "2026-12-29T06:28:09Z",
+  "published_at": "2026-12-30T06:52:13Z",
   "assets": [
     {
-      "name": "Ag47-Android-v2.9.55-Build98.apk",
-      "size": 16569801,
-      "digest": "sha256:13f4fa2750fb3c19aa27bc02950cd0402f1e7a300cc0094763f278e23fd752b8"
+      "name": "Ag47-Android-v2.9.57-Build100.apk",
+      "size": 16587101,
+      "digest": "sha256:c30b1573116e3484d2af698c4089733a2faa5ae6008c065503d0a887cf000a64"
     }
   ]
 }

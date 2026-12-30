@@ -2,6 +2,21 @@
 
 > 记录 Ag47（iOS / Android / 官网）已合入主干（`main`）及正式发版的核心功能与稳定性修复。
 
+## [Android v2.9.57 (Build 100) 官方单轨 `pro` OTA + 官网热更新] - 2026-12-30（`96ce046`、`053634d`、`8599dcf` · Tag `android-v2.9.57-b100`）
+
+### 按 `@foxlaoy msg 1937` 策略仅推送 Android 官方单轨 `pro` OTA 与官网更新；App Store（在审 `1.0.4 b78`）与 Google Play `alpha`（`b96`）均保持暂缓，待下个 3 天合批窗口推进
+
+- **暗房 C + 装帧室 B 简洁化改版（`96ce046`，双端源码同步合入 `main`）**
+  - **暗房 C**：用 `AndroidStudioTopLightOverlay`（iOS 为 `DynamicIslandLampOverlay`，`safeAreaInsets.top >= 58` 适配灵动岛、零 Private API / 零 Live Activity）替换挂式放大机头；上线 **8 卷胶片实时缩略图一指直切带**（`DarkroomLiveFilmStrip` / `DarkroomLiveFilmStripView`），整合画幅菜单与滤镜微键；去掉粗螺钉边框、参数上方重复小字、`纯银` 重复标题与 `PRINT` 重复副标；iOS `qrcode` 图标换为 `barcode` / `barcode.viewfinder`。
+  - **装帧室 B**：顶部暖钨丝光池照亮作品，全屏收走多余小红点、纯白胶囊与大红底；右上角暖纸色「保存」为唯一主按钮；装帧条改用极细锁标 + 暖白底线 + 右渐隐（去黑底 `Ag+` 角标）；底部为无框 5 图标工具栏（`暗房 / 裁切 / 展签 / 规格 / 分享`）。
+  - **横幅自动匹配修复 & 19 语种**：iOS 补齐 `DarkroomScreenView.swift:514` 与 `CameraScreenView.swift:2222` 两处 `orientedForDimensions` 漏口并新增 `testLandscapeImportAndOpenFormatAlignment`；双端补齐 7 条 19 语种短键（iOS `1024` / Android `1027`）。
+- **合入并发 `android-v2.9.56-b99` 香港线路代码（`053634d`）**：保留 `HkRoute.kt` 及 `scripts/publish_android_ota.sh` 镜像一致性校验；因本机无 `download.hisscraft.com` OSS 凭证，本次 `b100` 以默认 `hisscraftHk=false` 发布（走 `TOS → CF → GH` 三源标准路径）。
+- **验证门禁与线上产物**
+  - 预发测试：Android 三风味单测 **`525/525 PASS`**（`175/175/175`，`0` 失败）；iOS `PLATATests` **`124/124 PASS`**（`0` 失败，分支 `96ce046` 已过）；`scripts/test_delivery.py` **`7/7 PASS`**。
+  - **Android 官方单轨 `pro` OTA `v2.9.57 (Build 100)`**（Tag `android-v2.9.57-b100`，GitHub `Latest`，未发 `--track free`）：`Ag47-Android-v2.9.57-Build100.apk`（`16,587,101 B`，SHA-256 `c30b1573116e3484d2af698c4089733a2faa5ae6008c065503d0a887cf000a64`，GH `HTTP/2 200`）；Manifest `daf1d40d5a7ff84359a58c414901c313dbe391c4cdffd40287d61e4f1696e20e` / Sig `b271550244e300f5654194a3fdce5041be07ab1bc6ccabb0fdd8afe2f43133bb` 三源（TOS / CF / GH）逐字节一致，ECDSA P-256 **`Verified OK`**，19 语种 `notesI18n`，Fail-Closed TOS/CF 均 `404`。
+  - **官网 `https://ag47.foxlaoy.com/`**：Cloudflare Worker `22a2144f-2b34-49f6-a16b-4e2bd130145b`，返回 `2.9.57 / Build 100 / android-v2.9.57-b100`。
+- **客观备注**：干净隔离 worktree 无历史旧 APK，`deltas: 0`（客户端自动平滑走全量签名 APK `16,587,101 B`）；`notes` 回退字段为常规文案，`notesI18n` 含完整 19 语种说明；Android 端尚待真机/模拟器出图视觉核验，iOS 灵动岛真机对齐待真机复核；主目录 `/Users/tusun/Downloads/plata` 中另有未触碰的无关修改（`website/*` 国区文案与 `HkRoute.kt` 副本）保持原样未纳入本次提交。
+
 ## [iOS 1.0.4 (Build 78) · Android v2.9.55 (Build 98) 独立审计 17/17 全清发版] - 2026-12-29（`3ac4fce`、`dca728a`、`1b45fc4` · Tag `android-v2.9.55-b98` · 官方单轨 OTA + 官网 + App Store 先传后撤重提）
 
 ### 全量收口独立代码评估（基准 `7108ba3`）全部 4 项 P1、11 项 P2 与 2 项 P3 问题，重点加固底片资产保护、大图解码内存与宽限期续租
