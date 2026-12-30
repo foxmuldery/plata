@@ -333,6 +333,13 @@ SIZE_BYTES="$(stat -f%z "$APK_OUT")"
 RELEASED_AT="$(date -u +"%Y-%m-%dT%H:%M:%SZ")"
 APK_URL="https://github.com/${REPO}/releases/download/${TAG}/${APK_NAME}"
 
+# Refuse to advertise a different APK from the one already verified in Hong Kong.
+if [[ "$IS_PRODUCTION" == "true" && "${ORG_GRADLE_PROJECT_hisscraftHk:-false}" == "true" ]]; then
+  HK_URL="https://download.hisscraft.com/ag47/ota/$TAG/$APK_NAME"
+  curl -q -fsS --proto '=https' --retry 2 --max-time 120 "$HK_URL" -o "$TEMP_WORK_DIR/hk.apk"
+  cmp "$APK_OUT" "$TEMP_WORK_DIR/hk.apk" || { echo "Hong Kong APK mismatch. Release stopped." >&2; exit 1; }
+fi
+
 NOTES_I18N_TOOL="${FOXLAOY_I18N_NOTES_TOOL:-$HOME/.local/bin/foxlaoy-release-notes-i18n}"
 if [[ "$RESUME_DRAFT" == 1 ]]; then
   python3 - "$MANIFEST_OUT" "$SHA256" "$CERT_SHA256" "$GIT_COMMIT" "$APK_URL" "$VER_CODE" "$VER_NAME" "$SIZE_BYTES" "$MANIFEST_CHANNEL" <<'PY'

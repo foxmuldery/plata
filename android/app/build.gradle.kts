@@ -29,10 +29,13 @@ android {
         }
     }
 
+    // Explicit release opt-in only after the HK function and signed APK mirror pass preflight.
+    val useHk = providers.gradleProperty("hisscraftHk").orNull == "true"
     flavorDimensions += "distribution"
 
     productFlavors {
         create("direct") {
+            buildConfigField("boolean", "HISSCRAFT_HK", useHk.toString())
             dimension = "distribution"
             buildConfigField("boolean", "PAYWALL_ENABLED", "true")
             buildConfigField("boolean", "ENABLE_SELF_UPDATER", "true")
@@ -41,6 +44,7 @@ android {
             buildConfigField("String", "OTA_TRACK", "\"pro\"")
         }
         create("directFree") {
+            buildConfigField("boolean", "HISSCRAFT_HK", useHk.toString())
             dimension = "distribution"
             // v2.9.51 (b94) final bridge release: upgrades legacy directFree installs
             // seamlessly into official Pro behavior (paywall enforced + pro OTA track).
@@ -51,6 +55,7 @@ android {
             buildConfigField("String", "OTA_TRACK", "\"pro\"")
         }
         create("play") {
+            buildConfigField("boolean", "HISSCRAFT_HK", "false")
             dimension = "distribution"
             buildConfigField("boolean", "PAYWALL_ENABLED", "false")
             buildConfigField("boolean", "ENABLE_SELF_UPDATER", "false")

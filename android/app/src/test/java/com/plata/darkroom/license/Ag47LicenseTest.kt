@@ -270,6 +270,8 @@ class Ag47LicenseTest {
                 "/api/v1/unbind" -> {
                     val reqObj = MinimalJson.parseObject(body)!!
                     assertEquals(validCode, reqObj.string("rawCode"))
+                    assertEquals("ag47", reqObj.string("app_id"))
+                    assertEquals("Android", reqObj.string("platform"))
                     assertEquals(oldFpHash, reqObj.string("target_fp_hash"))
                     unboundOnce.incrementAndGet()
                     200 to """{"ok":true,"rev_epoch":2,"remaining_devices":1}"""

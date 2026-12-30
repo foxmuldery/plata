@@ -10,6 +10,7 @@ import android.os.Build
 import android.provider.Settings
 import androidx.core.content.FileProvider
 import com.plata.darkroom.BuildConfig
+import com.plata.darkroom.HkRoute
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -158,6 +159,8 @@ object PlataAppUpdater {
         "https://plata-diag.foxlaoy.com/ota/android/pro/latest.json"
     private const val CHINA_DIRECT_APK_PREFIX =
         "https://plata-diag.foxlaoy.com/ota/android/apk/"
+    private const val HK_APK_PREFIX = "https://download.hisscraft.com/ag47/ota/"
+    private val HK_APK_PATH = Regex("""^/ag47/ota/android-v(\d+\.\d+\.\d+)-b(\d+)/Ag47-Android-v\1-Build\2\.apk$""")
     private const val GITHUB_DOWNLOAD_PREFIX =
         "https://github.com/foxmuldery/plata/releases/download/"
 
@@ -224,6 +227,7 @@ object PlataAppUpdater {
     private val P256_ORDER = BigInteger("FFFFFFFF00000000FFFFFFFFFFFFFFFFBCE6FAADA7179E84F3B9CAC2FC632551", 16)
 
     internal val TRUSTED_HOSTS: Set<String> = setOf(
+        "download.hisscraft.com",
         "foxlaoy-public-ota.tos-cn-beijing.volces.com",
         "plata-diag.foxlaoy.com",
         "github.com",
@@ -250,6 +254,8 @@ object PlataAppUpdater {
             val path = url.path ?: return false
             if (path.contains("..")) return false
             when (host) {
+                "download.hisscraft.com" ->
+                    url.query == null && url.ref == null && HK_APK_PATH.matches(path)
                 "foxlaoy-public-ota.tos-cn-beijing.volces.com" ->
                     path == "/ag47/ota/latest.json" ||
                         path == "/ag47/ota/latest.json.sig" ||
@@ -311,9 +317,13 @@ object PlataAppUpdater {
         }.getOrDefault(false)
     }
 
-    internal fun buildDownloadCandidates(rawAssetUrl: String): List<String> {
+    internal fun buildDownloadCandidates(
+        rawAssetUrl: String, route: HkRoute = HkRoute.OFF
+    ): List<String> {
         val candidates = LinkedHashSet<String>()
         val tail = when {
+            rawAssetUrl.startsWith(HK_APK_PREFIX) && isTrustedUpdateUrl(rawAssetUrl) ->
+                rawAssetUrl.removePrefix(HK_APK_PREFIX)
             rawAssetUrl.startsWith(TOS_DIRECT_ASSET_PREFIX) -> rawAssetUrl.removePrefix(TOS_DIRECT_ASSET_PREFIX)
             rawAssetUrl.startsWith(CHINA_DIRECT_APK_PREFIX) -> rawAssetUrl.removePrefix(CHINA_DIRECT_APK_PREFIX)
             rawAssetUrl.startsWith(GITHUB_DOWNLOAD_PREFIX) -> rawAssetUrl.removePrefix(GITHUB_DOWNLOAD_PREFIX)
@@ -326,6 +336,9 @@ object PlataAppUpdater {
             if (isTrustedUpdateUrl(tosUrl)) candidates.add(tosUrl)
             if (isTrustedUpdateUrl(cfUrl)) candidates.add(cfUrl)
             if (isTrustedUpdateUrl(ghUrl)) candidates.add(ghUrl)
+            // Deltas remain on TOS. Mirror only canonical production APKs.
+            val hk = HK_APK_PREFIX + tail
+            if (isTrustedUpdateUrl(hk)) return route.order(hk, candidates.toList())
         } else if (isTrustedUpdateUrl(rawAssetUrl)) {
             candidates.add(rawAssetUrl)
         }
@@ -556,7 +569,7 @@ object PlataAppUpdater {
 
             // 2) Guaranteed Fallback: Full Signed APK Download with Persistent HTTP Range Resume
             var lastError: Throwable? = null
-            val candidates = buildDownloadCandidates(release.apkUrl)
+            val candidates = buildDownloadCandidates(release.apkUrl, HkRoute.forRequest())
             if (candidates.isEmpty()) {
                 sessionDir.deleteRecursively()
                 return@withContext Result.failure(IllegalArgumentException("安装包地址不在受信任路径白名单内"))

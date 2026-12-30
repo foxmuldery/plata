@@ -101,12 +101,17 @@ class Ag47AndroidLicenseManager(context: Context) {
         }
     }
 
+    private val endpoints = Ag47LicenseCore.resolveLicenseApiCandidates(
+        BuildConfig.LICENSE_API_BASE, BuildConfig.LICENSE_API_FALLBACKS
+    )
+
     val client: Ag47LicenseClient = Ag47LicenseClient(
         store = store,
         fingerprintProvider = { cachedFingerprint },
         appVersion = BuildConfig.VERSION_NAME,
-        baseUrl = BuildConfig.LICENSE_API_BASE,
-        fallbackUrls = BuildConfig.LICENSE_API_FALLBACKS
+        baseUrl = endpoints.joinToString(","),
+        routeProduction = BuildConfig.HISSCRAFT_HK && BuildConfig.LICENSE_API_BASE == Ag47LicenseCore.LICENSE_API_BASE
+            && BuildConfig.LICENSE_API_FALLBACKS.isBlank()
     )
 
     fun fingerprint(): DeviceFingerprint = cachedFingerprint
