@@ -2,6 +2,13 @@
 
 > 记录 Ag47（iOS / Android / 官网）已合入主干（`main`）及正式发版的核心功能与稳定性修复。
 
+## [已合入 `main` · 待发版：双端评分触发修复与 Play In-App Review 闭环] - 2026-12-31（`f2b7d89`）
+
+- **P0 修复**：`AppReviewPrompter` 将 `isBusyProvider()` 实时校验后移至 700ms settle delay 之后，并在 `RecipeShareAndImportSheets.swift` 改为先 `dismiss()` 再回调 `onRecipeSaved`，根治 `.customRecipeSaved` 死代码。
+- **P1 漏斗补齐**：双端接入标准相机/QuickSnap 静默计数（绝不打断取景与连拍）及进入暗房空闲评估、暗房分享完成（`UIActivityViewController` 回调 / Android 回前台）与 1680px 印相表导出里程碑；`StoreReviewHistory` 兼容旧版 JSON 缺省解码。
+- **P2 体验与渠道隔离**：双端设置页新增等权重中立「问题反馈 / 技术支持」（`https://ag47.foxlaoy.com/support`）；Android 仅 `play` 风味接入 `com.google.android.play:review-ktx:2.0.2` 与 Google Play 评分直链（`direct`/`directFree` 零依赖隔离）；补齐 19 语种词条（iOS `1028` / Android `1031`）。
+- **测试验证**：iOS `PLATATests` exit `0`（`120.21s`，`StoreReviewPolicyTests` `11` 条）；Android 三风味 **`549/549 PASS`**（`183/183/183`，`StoreReviewPolicyTest` `8/8` × 3）。
+
 ## [Android v2.9.58 (Build 101) 官方单轨 `pro` OTA + 官网热更新（回滚 `b100` 改版，仅保留灵动岛/顶部光缝灯）] - 2026-12-30（`45f5527` · Tag `android-v2.9.58-b101`）
 
 ### 按 `@foxlaoy msg 1950 / 1980 / 1987` 决策：先紧急回滚 `v2.9.57 (b100)` 至 `v2.9.56 (b99)`，再发布仅替换顶部灯光并保留全部原版控件的新版；App Store（在审 `1.0.4 b78`）与 Google Play `alpha`（`b96`）保持暂缓
