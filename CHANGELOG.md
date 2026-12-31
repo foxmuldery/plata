@@ -2,12 +2,20 @@
 
 > 记录 Ag47（iOS / Android / 官网）已合入主干（`main`）及正式发版的核心功能与稳定性修复。
 
-## [已合入 `main` · 待发版：双端评分触发修复与 Play In-App Review 闭环] - 2026-12-31（`f2b7d89`）
+## [iOS 1.0.5 (Build 79) · Android v2.9.59 (Build 102) 全四渠道发版] - 2026-12-31（`f2b7d89`、`22374c1` · Tag `android-v2.9.59-b102` · 官方单轨 OTA + 官网 + Google Play `alpha` + App Store `MANUAL` 合并提审）
+
+### 按 `@foxlaoy msg 1995 / 1999 / 2003 / 2009`：程序全四渠道发布（营销图文/关键词/CPP 留由营销线程接管；iOS 设 `MANUAL` 与 App Event `6854592310` 合并提审）
 
 - **P0 修复**：`AppReviewPrompter` 将 `isBusyProvider()` 实时校验后移至 700ms settle delay 之后，并在 `RecipeShareAndImportSheets.swift` 改为先 `dismiss()` 再回调 `onRecipeSaved`，根治 `.customRecipeSaved` 死代码。
 - **P1 漏斗补齐**：双端接入标准相机/QuickSnap 静默计数（绝不打断取景与连拍）及进入暗房空闲评估、暗房分享完成（`UIActivityViewController` 回调 / Android 回前台）与 1680px 印相表导出里程碑；`StoreReviewHistory` 兼容旧版 JSON 缺省解码。
 - **P2 体验与渠道隔离**：双端设置页新增等权重中立「问题反馈 / 技术支持」（`https://ag47.foxlaoy.com/support`）；Android 仅 `play` 风味接入 `com.google.android.play:review-ktx:2.0.2` 与 Google Play 评分直链（`direct`/`directFree` 零依赖隔离）；补齐 19 语种词条（iOS `1028` / Android `1031`）。
-- **测试验证**：iOS `PLATATests` exit `0`（`120.21s`，`StoreReviewPolicyTests` `11` 条）；Android 三风味 **`549/549 PASS`**（`183/183/183`，`StoreReviewPolicyTest` `8/8` × 3）。
+- **验证门禁与四渠道回执**：
+  - 测试：iOS `PLATATests` exit `0`（`120.21s`，`StoreReviewPolicyTests` `11` 条）；Android 三风味 **`549/549 PASS`**（`183/183/183`，`StoreReviewPolicyTest` `8/8` × 3）；`scripts/test_delivery.py` **`7/7 PASS`**。
+  - **Android 官方单轨 `pro` OTA `v2.9.59 (Build 102)`**（未发 `--track free`）：`Ag47-Android-v2.9.59-Build102.apk`（`16,604,313 B`，SHA-256 `dc8c3d1504a63f905076ac6393972b2cd4bf44d77e1773aeee63fcf3ba5c9b72`，已归档主库）；Manifest `3334027265dec43fd0531f13fe3da8e89885afe5b138386aa911be8e78bb7c83` / Sig `88a57425c80efca5ef4b81d265a746e971f4e6e30548c857b77ce6f3af52eab1` 三源（TOS/CF/GH）逐字节一致，ECDSA P-256 **`Verified OK`**，**`10/10` `.agdelta`（`b92–b101 → b102`，`4.73–5.19 MB`，北京 TOS 全部 `200/206`）**，19 语种 `notesI18n` 与真实中文 `notes`。
+  - **官网 `https://ag47.foxlaoy.com/`**：Cloudflare Worker `fa17b202-61f7-4701-b54c-8f85e031fca0`，实测返回 `2.9.59 / Build 102 / android-v2.9.59-b102`。
+  - **Google Play `alpha`**：`Ag47-v2.9.59-b102-play-release.aab`（`16,438,215 B`，SHA-256 `38649b83e5d796ff49e81b33cb3d4dcff860cc8b5e98af05bd91f4afd965cfd9`，`jarsigner` 验证通过，`ELF_16KB_CHECK: checked=4 bad=[]`，Edit `17136032568711853493`，API 回读 `('2.9.59 (102)', ['102'], 'completed')`），一次性合批带齐 `b97–b102` 全部更新与 Play 原生 In-App Review。
+  - **iOS App Store `1.0.5 (Build 79)`**（`MANUAL` 过审后手动发布，带齐灵动岛/顶部光缝灯、真居中、`4K 原图`、横幅自动匹配及评分修复）：`Ag47.ipa`（`10,299,268 B`，SHA-256 `a1a36fbbf98186540cd9748658e7c9f1f715986f2e385b852b8aa70cf317d52f`），Build `905aa4dc-1892-4eeb-beea-ffb360c1f370`（`VALID`），Version `54ca3bbb-3e4b-4121-8298-d757f187af05`，已按 `msg 2009` 撤回原 `10106c9d` 并将 **App Event `6854592310`**（`Ag47_202701_Winter720nmIR_SpecialEvent`）与 `1.0.5` 合并提交 **`18f9d602-5ebc-4a8d-8379-406b5fb43a65`**（`WAITING_FOR_REVIEW`，19/19 `What's New`）；`14dfe72b`（3 个 CPP）未触碰保持 `WAITING_FOR_REVIEW`。
+- **客观备注与交接**：本机无 `download.hisscraft.com` 阿里云 OSS 凭证（`403`），本次 `hisscraftHk=false` 走 `TOS → CF → GH` 标准三源；`Ag47_Screenshots_V2_Canonical_20261231`（`38/38 PASS`，`228` 张双端新图）与 19 语新版宣传文本留由营销线程接管。
 
 ## [Android v2.9.58 (Build 101) 官方单轨 `pro` OTA + 官网热更新（回滚 `b100` 改版，仅保留灵动岛/顶部光缝灯）] - 2026-12-30（`45f5527` · Tag `android-v2.9.58-b101`）
 

@@ -1,13 +1,13 @@
 {
-  "tag_name": "android-v2.9.58-b101",
+  "tag_name": "android-v2.9.59-b102",
   "draft": false,
   "prerelease": false,
-  "published_at": "2026-12-30T10:44:44Z",
+  "published_at": "2026-12-31T11:53:45Z",
   "assets": [
     {
-      "name": "Ag47-Android-v2.9.58-Build101.apk",
-      "size": 16570985,
-      "digest": "sha256:5997a9e8bda0fbf60f220c4da08067eca8b68e609f98cbe5bebe78425390e744"
+      "name": "Ag47-Android-v2.9.59-Build102.apk",
+      "size": 16604313,
+      "digest": "sha256:dc8c3d1504a63f905076ac6393972b2cd4bf44d77e1773aeee63fcf3ba5c9b72"
     }
   ]
 }
