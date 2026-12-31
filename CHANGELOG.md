@@ -19,6 +19,7 @@
   - **官网 `https://ag47.foxlaoy.com/`**：Cloudflare Worker `054acb0b-ec91-443c-82e9-7e213f55b46e`，返回 `2.9.58 / Build 101 / android-v2.9.58-b101`。
   - **APK 归档**：已回存主库 `/Users/tusun/Downloads/plata/android/Ag47-Android-v2.9.58-Build101.apk`（SHA-256 校验一致）。
 - **客观备注**：本机无 `download.hisscraft.com` 阿里云 OSS 凭证（返回 `403`），本次 `hisscraftHk=false` 走 `TOS → CF → GH` 标准三源；`v2.9.57 (b100)` 已保持 `Pre-release`（含 `b100 → b101` 增量包便于少量已装机用户 5 MB 回切）。
+- **Drive 日报归档**：`2026-12-30 Ag47每日更新报告.md`（ID `1TX-f9vPJq-_UUAPQnUvg7wQWVjj4RL3N`，`dups=0`）；iOS `1.0.4 (b78)` 已于 2026-12-31 核验 `READY_FOR_SALE`。
 
 ## [Android v2.9.57 (Build 100) 官方单轨 `pro` OTA + 官网热更新] - 2026-12-30（`96ce046`、`053634d`、`8599dcf` · Tag `android-v2.9.57-b100`）
 
