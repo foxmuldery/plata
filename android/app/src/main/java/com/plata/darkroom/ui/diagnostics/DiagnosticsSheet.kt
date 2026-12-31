@@ -973,6 +973,99 @@ fun DiagnosticsSheet(
                     }
                 }
 
+                // 2.5 Play Store Review (play flavor only) & Neutral Feedback/Support Entry (all flavors)
+                if (com.plata.darkroom.BuildConfig.ENABLE_PLAY_IN_APP_REVIEW) {
+                    item {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(11.dp))
+                                .background(
+                                    Brush.verticalGradient(listOf(Color(0xFF23252B), Color(0xFF17181C)))
+                                )
+                                .border(0.7.dp, Color.White.copy(alpha = 0.11f), RoundedCornerShape(11.dp))
+                                .clickable {
+                                    audio.playFilterClick()
+                                    com.plata.darkroom.review.AppReviewPrompter.openPlayStoreReview(appContext)
+                                }
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                            ) {
+                                Text(
+                                    text = tr("去 Google Play 评个分"),
+                                    color = PlataColors.BrushedSilver,
+                                    fontSize = 13.5.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                Text(
+                                    text = "Google Play · Ag47",
+                                    color = PlataColors.TextMuted,
+                                    fontSize = 10.5.sp,
+                                    fontFamily = FontFamily.Monospace,
+                                    maxLines = 1
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = "↗",
+                                color = PlataColors.TextMuted,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                    }
+                }
+
+                item {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(11.dp))
+                            .background(
+                                Brush.verticalGradient(listOf(Color(0xFF23252B), Color(0xFF17181C)))
+                            )
+                            .border(0.7.dp, Color.White.copy(alpha = 0.11f), RoundedCornerShape(11.dp))
+                            .clickable {
+                                audio.playFilterClick()
+                                com.plata.darkroom.review.AppReviewPrompter.openSupportPage(appContext)
+                            }
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            Text(
+                                text = tr("问题反馈 / 技术支持"),
+                                color = PlataColors.BrushedSilver,
+                                fontSize = 13.5.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Text(
+                                text = "ag47.foxlaoy.com/support · ag47@foxlaoy.com",
+                                color = PlataColors.TextMuted,
+                                fontSize = 10.5.sp,
+                                fontFamily = FontFamily.Monospace,
+                                maxLines = 1
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = "↗",
+                            color = PlataColors.TextMuted,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                }
+
                 // 3. Subtle Single-Line Entry to Secondary Diagnostics & Logs Sub-Page
                 item {
                     Row(

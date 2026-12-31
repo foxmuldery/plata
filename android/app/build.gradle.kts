@@ -40,6 +40,7 @@ android {
             buildConfigField("boolean", "PAYWALL_ENABLED", "true")
             buildConfigField("boolean", "ENABLE_SELF_UPDATER", "true")
             buildConfigField("boolean", "ENABLE_LICENSE_CODE", "true")
+            buildConfigField("boolean", "ENABLE_PLAY_IN_APP_REVIEW", "false")
             buildConfigField("String", "DISTRIBUTION_CHANNEL", "\"direct\"")
             buildConfigField("String", "OTA_TRACK", "\"pro\"")
         }
@@ -51,6 +52,7 @@ android {
             buildConfigField("boolean", "PAYWALL_ENABLED", "true")
             buildConfigField("boolean", "ENABLE_SELF_UPDATER", "true")
             buildConfigField("boolean", "ENABLE_LICENSE_CODE", "true")
+            buildConfigField("boolean", "ENABLE_PLAY_IN_APP_REVIEW", "false")
             buildConfigField("String", "DISTRIBUTION_CHANNEL", "\"direct-free\"")
             buildConfigField("String", "OTA_TRACK", "\"pro\"")
         }
@@ -60,6 +62,7 @@ android {
             buildConfigField("boolean", "PAYWALL_ENABLED", "false")
             buildConfigField("boolean", "ENABLE_SELF_UPDATER", "false")
             buildConfigField("boolean", "ENABLE_LICENSE_CODE", "false")
+            buildConfigField("boolean", "ENABLE_PLAY_IN_APP_REVIEW", "true")
             buildConfigField("String", "DISTRIBUTION_CHANNEL", "\"play\"")
             buildConfigField("String", "OTA_TRACK", "\"\"")
         }
@@ -68,6 +71,7 @@ android {
     sourceSets {
         getByName("directFree") {
             manifest.srcFile("src/direct/AndroidManifest.xml")
+            java.srcDir("src/direct/java")
         }
     }
 
@@ -167,6 +171,7 @@ dependencies {
 
     implementation("androidx.exifinterface:exifinterface:1.3.7")
     implementation(files("libs/zxing-core-3.5.3.jar"))
+    "playImplementation"("com.google.android.play:review-ktx:2.0.2")
 
     testImplementation("junit:junit:4.13.2")
     debugImplementation("androidx.compose.ui:ui-tooling")

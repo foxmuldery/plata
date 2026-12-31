@@ -9,6 +9,8 @@ public enum StoreReviewMilestone: String, Codable, Equatable, Sendable {
     case superSnapRollDeveloped
     /// Saved a custom darkroom toning card recipe.
     case customRecipeSaved
+    /// User completed standard camera or QuickSnap captures and later returned to an idle editor.
+    case cameraCaptureReviewed
 }
 
 /// Strictly on-device, zero-PII local counters stored in `UserDefaults` (compatible with `CA92.1`).
@@ -19,6 +21,7 @@ public struct StoreReviewHistory: Codable, Equatable, Sendable {
     public var completedExportCount: Int = 0
     public var developedRollCount: Int = 0
     public var savedRecipeCount: Int = 0
+    public var capturedPhotoCount: Int = 0
     public var lastPromptedVersion: String? = nil
     public var lastPromptedAt: Date? = nil
 
@@ -28,6 +31,7 @@ public struct StoreReviewHistory: Codable, Equatable, Sendable {
         completedExportCount: Int = 0,
         developedRollCount: Int = 0,
         savedRecipeCount: Int = 0,
+        capturedPhotoCount: Int = 0,
         lastPromptedVersion: String? = nil,
         lastPromptedAt: Date? = nil
     ) {
@@ -36,8 +40,32 @@ public struct StoreReviewHistory: Codable, Equatable, Sendable {
         self.completedExportCount = completedExportCount
         self.developedRollCount = developedRollCount
         self.savedRecipeCount = savedRecipeCount
+        self.capturedPhotoCount = capturedPhotoCount
         self.lastPromptedVersion = lastPromptedVersion
         self.lastPromptedAt = lastPromptedAt
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case activeDayKeys
+        case savedPrintCount
+        case completedExportCount
+        case developedRollCount
+        case savedRecipeCount
+        case capturedPhotoCount
+        case lastPromptedVersion
+        case lastPromptedAt
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.activeDayKeys = try c.decodeIfPresent(Set<String>.self, forKey: .activeDayKeys) ?? []
+        self.savedPrintCount = try c.decodeIfPresent(Int.self, forKey: .savedPrintCount) ?? 0
+        self.completedExportCount = try c.decodeIfPresent(Int.self, forKey: .completedExportCount) ?? 0
+        self.developedRollCount = try c.decodeIfPresent(Int.self, forKey: .developedRollCount) ?? 0
+        self.savedRecipeCount = try c.decodeIfPresent(Int.self, forKey: .savedRecipeCount) ?? 0
+        self.capturedPhotoCount = try c.decodeIfPresent(Int.self, forKey: .capturedPhotoCount) ?? 0
+        self.lastPromptedVersion = try c.decodeIfPresent(String.self, forKey: .lastPromptedVersion)
+        self.lastPromptedAt = try c.decodeIfPresent(Date.self, forKey: .lastPromptedAt)
     }
 
     public static func dayKey(for date: Date, calendar: Calendar = .current) -> String {
@@ -65,6 +93,7 @@ public struct StoreReviewHistory: Codable, Equatable, Sendable {
 public enum StoreReviewPolicy {
     public static let appStoreID = "6843315705"
     public static let writeReviewURLString = "https://apps.apple.com/app/id6843315705?action=write-review"
+    public static let supportURLString = "https://ag47.foxlaoy.com/support"
 
     public static let minimumActiveDays = 3
     public static let minimumSavedPrints = 3
@@ -73,6 +102,10 @@ public enum StoreReviewPolicy {
 
     public static var writeReviewURL: URL? {
         URL(string: writeReviewURLString)
+    }
+
+    public static var supportURL: URL? {
+        URL(string: supportURLString)
     }
 
     /// Gate 1: User has genuinely experienced Ag47 (>= 3 distinct active days OR >= 3 saved prints).
@@ -107,6 +140,8 @@ public enum StoreReviewPolicy {
             guard history.developedRollCount >= 1 else { return false }
         case .customRecipeSaved:
             guard history.savedRecipeCount >= 1 else { return false }
+        case .cameraCaptureReviewed:
+            guard history.capturedPhotoCount >= 1 else { return false }
         }
 
         if history.lastPromptedVersion == version {

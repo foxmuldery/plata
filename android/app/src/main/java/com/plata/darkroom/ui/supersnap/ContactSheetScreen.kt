@@ -103,6 +103,7 @@ fun ContactSheetScreen(
     audio: PlataAudioHaptics,
     onUpdateMark: (String, ChinagraphMark) -> Unit,
     onSendFrameToDarkroom: (SuperSnapFrame, Bitmap) -> Unit,
+    onPosterExported: () -> Unit = {},
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
@@ -288,6 +289,7 @@ fun ContactSheetScreen(
                                     if (ok) {
                                         audio.playDarkroomDone()
                                         toastText = PlataL10n.tr("1680px 红蜡笔接触印相表已存相册", currentLanguage)
+                                        onPosterExported()
                                     } else {
                                         toastText = PlataL10n.tr("导出失败，请重试", currentLanguage)
                                     }

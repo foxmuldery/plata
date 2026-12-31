@@ -184,6 +184,9 @@ struct ContactSheetView: View {
             openingFrame = nil
             onDismiss()
         }
+        .onDisappear {
+            AppReviewPrompter.shared.cancelPendingPrompt()
+        }
     }
 
     // MARK: - 15s Crimson Darkroom Safelight Developing Ritual (Tap to Fast-Forward)
@@ -484,6 +487,11 @@ struct ContactSheetView: View {
                 HapticEngine.shared.darkroomExposeComplete()
                 SoundEngine.shared.playDarkroomComplete()
                 showToast(l10n.tr("1680px 红蜡笔接触印相表已存相册"))
+                AppReviewPrompter.shared.recordPrintExportedAndMaybePrompt(
+                    dedupToken: "contact-sheet-\(roll.id.uuidString)"
+                ) {
+                    isExportingPoster || isDeveloping || loupeFrame != nil || openingFrame != nil
+                }
             } catch ContactSheetExport.Failure.missingImage {
                 showToast(l10n.tr("底片读取失败或文件超限"))
             } catch MonochromeEngine.PhotoWriteFailure.accessDenied {

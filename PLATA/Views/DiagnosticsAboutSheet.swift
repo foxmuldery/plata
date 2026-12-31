@@ -56,6 +56,7 @@ struct DiagnosticsAboutSheet: View {
                         }
                         hardwareControlsPanel
                         appStoreReviewPanel
+                        supportFeedbackPanel
                         diagnosticsSubpageEntryRow
                             .id("diagnostics_subpage_entry")
                     }
@@ -1058,6 +1059,48 @@ struct DiagnosticsAboutSheet: View {
     /// 消除原先硬编码 switch 仅覆盖 8 个语种、其余 10 个 CFBundleLocalizations 语种全部回退英文的本地化断层。
     private var manualReviewButtonTitle: String {
         l10n.tr("去 App Store 评个分")
+    }
+
+    /// 中立直达技术支持与反馈页面（严格遵守苹果 1.1.7 / 5.6.1，零情绪过滤、零好评闸门）。
+    private var supportFeedbackPanel: some View {
+        Button {
+            HapticEngine.shared.keyClick()
+            SoundEngine.shared.playFilterClick()
+            AppReviewPrompter.shared.openSupportPage()
+        } label: {
+            HStack(spacing: 12) {
+                Image(systemName: "questionmark.circle")
+                    .font(.system(size: 13.5, weight: .semibold))
+                    .foregroundStyle(PlataColors.engravedLabel.opacity(0.85))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(l10n.tr("问题反馈 / 技术支持"))
+                        .font(.system(size: 13.5, weight: .semibold))
+                        .foregroundStyle(PlataColors.engravedLabel)
+                    Text("ag47.foxlaoy.com/support · ag47@foxlaoy.com")
+                        .font(.system(size: 10.5, weight: .regular, design: .monospaced))
+                        .foregroundStyle(PlataColors.dimEngraving)
+                }
+                Spacer(minLength: 8)
+                Image(systemName: "arrow.up.right")
+                    .font(.system(size: 11.5, weight: .semibold))
+                    .foregroundStyle(PlataColors.dimEngraving)
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 12)
+            .background(
+                LinearGradient(
+                    colors: [Color(white: 0.14), Color(white: 0.095)],
+                    startPoint: .top,
+                    endPoint: .bottom
+                ),
+                in: RoundedRectangle(cornerRadius: 11, style: .continuous)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 11, style: .continuous)
+                    .stroke(Color.white.opacity(0.11), lineWidth: 0.7)
+            )
+        }
+        .buttonStyle(MachinedButtonStyle())
     }
 
     private var panelDivider: some View {

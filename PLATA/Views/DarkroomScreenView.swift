@@ -448,6 +448,8 @@ struct DarkroomScreenView: View {
     @State private var toningLiveDragX: CGFloat? = nil
     @State private var isExposing: Bool = false
     @State private var isPreparingShare: Bool = false
+    @State private var lastShareExportSignature: String? = nil
+    @State private var lastShareSavedToGallery: Bool = false
     @State private var exportPreset: PrintExportPreset = .social1440
     @State private var cropTransform: PrintCropTransform = PrintCropTransform()
     @State private var enlargerLampFlare: Double = 0.28
@@ -608,6 +610,18 @@ struct DarkroomScreenView: View {
                             Task { _ = await performUnifiedPrintExport(trigger: .exposeSave, oriented: oriented) }
                         },
                         onRenderForShare: { await performUnifiedPrintExport(trigger: .share, oriented: $0) },
+                        onShareSheetDismissed: { completed in
+                            guard let sig = lastShareExportSignature else { return }
+                            let savedToGallery = lastShareSavedToGallery
+                            lastShareExportSignature = nil
+                            lastShareSavedToGallery = false
+                            guard completed || savedToGallery else { return }
+                            AppReviewPrompter.shared.recordPrintExportedAndMaybePrompt(
+                                dedupToken: "print-\(sig)"
+                            ) {
+                                isExposing || isPreparingShare || showRecipeShareSheet || showRecipeImportSheet || paywallContext != nil || showFilmCatalog || showRecipeSlotsConfigurator || pendingStep != nil || importTask != nil
+                            }
+                        },
                         onRequirePro: { ctx in paywallContext = ctx },
                         onSwitchToFreeEmulsion: {
                             HapticEngine.shared.switchSnap()
@@ -697,6 +711,9 @@ struct DarkroomScreenView: View {
         }
         .onAppear {
             synchronizeActiveNegativeSelection()
+            AppReviewPrompter.shared.maybePromptAfterCameraCapturesIfIdle {
+                isExposing || isPreparingShare || showRecipeShareSheet || showRecipeImportSheet || paywallContext != nil || showFilmCatalog || showRecipeSlotsConfigurator || pendingStep != nil || importTask != nil
+            }
         }
         .onChange(of: negativeVault.negatives) { _, _ in
             synchronizeActiveNegativeSelection()
@@ -3561,6 +3578,10 @@ struct DarkroomScreenView: View {
                 } else if trigger == .exposeSave { return nil }
             }
             SoundEngine.shared.playFilterClick()
+            if trigger == .share {
+                lastShareExportSignature = currentSignature
+                lastShareSavedToGallery = printExportCache.savedToGallery
+            }
             LaunchDiagnosticsLogger.shared.log(
                 category: "PrintRoom",
                 "Reused already-exposed print for share without duplicate expose/Photos write (\(snapshotPreset.rawValue))"
@@ -3663,14 +3684,21 @@ struct DarkroomScreenView: View {
             showStatus(suffix, tone: .success)
             if trigger == .exposeSave {
                 isExposing = false
-                AppReviewPrompter.shared.recordPrintExportedAndMaybePrompt {
+                AppReviewPrompter.shared.recordPrintExportedAndMaybePrompt(
+                    dedupToken: "print-\(currentSignature)"
+                ) {
                     isExposing || isPreparingShare || showRecipeShareSheet || showRecipeImportSheet || paywallContext != nil
                 }
+            } else if trigger == .share {
+                lastShareExportSignature = currentSignature
+                lastShareSavedToGallery = true
             }
             return printImg
         } catch {
             if trigger == .share {
                 printExportCache.recordExport(signature: currentSignature, artifact: printImg, savedToGallery: false)
+                lastShareExportSignature = currentSignature
+                lastShareSavedToGallery = false
                 LaunchDiagnosticsLogger.shared.log(
                     category: "PrintRoom",
                     level: .warning,
@@ -4116,6 +4144,7 @@ private struct PrintRoomScreenView: View {
     let onBackToCamera: () -> Void
     let onExposePrint: (OrientedPrintSource?) -> Void
     let onRenderForShare: (OrientedPrintSource?) async -> UIImage?
+    var onShareSheetDismissed: (_ completed: Bool) -> Void = { _ in }
     let onRequirePro: (Ag47PaywallContext) -> Void
     var onSwitchToFreeEmulsion: (() -> Void)? = nil
 
@@ -4129,6 +4158,7 @@ private struct PrintRoomScreenView: View {
     @State private var pendingDeleteNegativeID: String? = nil
     @State private var pendingDeleteWasStarred: Bool = false
     @State private var shareImageItem: PrintRoomShareItem?
+    @State private var shareDidComplete: Bool = false
     @State private var isAdjustingCrop: Bool = false
     @State private var dragStartPan: CGPoint? = nil
     @State private var pinchStartZoom: Float? = nil
@@ -4334,9 +4364,17 @@ private struct PrintRoomScreenView: View {
         .onDisappear {
             closeNoteEditorIfOpen()
         }
-        .sheet(item: $shareImageItem) { item in
-            PrintImageShareSheet(image: item.image)
-                .presentationDetents([.medium, .large])
+        .sheet(item: $shareImageItem, onDismiss: {
+            let completed = shareDidComplete
+            shareDidComplete = false
+            onShareSheetDismissed(completed)
+        }) { item in
+            PrintImageShareSheet(image: item.image) { completed in
+                if completed {
+                    shareDidComplete = true
+                }
+            }
+            .presentationDetents([.medium, .large])
         }
         .alert(
             l10n.tr("移除当前底片？"),
@@ -5685,6 +5723,7 @@ private struct PrintRoomScreenView: View {
                     Task {
                         if let rendered = await onRenderForShare(cachedOrientedSource) {
                             await MainActor.run {
+                                shareDidComplete = false
                                 shareImageItem = PrintRoomShareItem(image: rendered)
                             }
                         }
@@ -6675,9 +6714,15 @@ private struct PrintRoomShareItem: Identifiable {
 
 private struct PrintImageShareSheet: UIViewControllerRepresentable {
     let image: UIImage
+    var onComplete: (Bool) -> Void = { _ in }
 
     func makeUIViewController(context: Context) -> UIActivityViewController {
         let controller = UIActivityViewController(activityItems: [image], applicationActivities: nil)
+        controller.completionWithItemsHandler = { _, completed, _, _ in
+            DispatchQueue.main.async {
+                onComplete(completed)
+            }
+        }
         if let popover = controller.popoverPresentationController {
             popover.permittedArrowDirections = []
         }

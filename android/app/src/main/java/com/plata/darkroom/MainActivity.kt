@@ -270,6 +270,22 @@ private fun PlataAppRoot(
             it.installUncaughtCrashHandler()
         }
     }
+    val reviewPrompter = remember(currentVersionName) {
+        com.plata.darkroom.review.AppReviewPrompter.fromContext(
+            context = context,
+            scope = scope,
+            appVersion = currentVersionName,
+            inAppReviewEnabled = BuildConfig.ENABLE_PLAY_IN_APP_REVIEW,
+            onPromptedLog = { milestone, version, hist ->
+                diagnostics.log(
+                    "Review",
+                    "Requested native Play In-App Review (milestone=${milestone.rawValue}, v=$version, days=${hist.activeDayKeys.size}, prints=${hist.savedPrintCount})"
+                )
+            }
+        ).also { it.recordActiveDay() }
+    }
+    var pendingShareReviewSignature by remember { mutableStateOf<String?>(null) }
+    var isReviewBusyProvider by remember { mutableStateOf<() -> Boolean>({ false }) }
     var showFilmInfoOnPrint by remember { mutableStateOf(recipeRepo.isPrintShowFilmInfoEnabled()) }
     var showSwatchesOnPrint by remember { mutableStateOf(recipeRepo.isPrintShowSwatchesEnabled()) }
     var showBrandOnPrint by remember { mutableStateOf(recipeRepo.isPrintShowBrandStampEnabled()) }
@@ -600,6 +616,22 @@ private fun PlataAppRoot(
     var statusBannerTone by remember { mutableStateOf(com.plata.darkroom.ui.print.PrintBannerTone.INFO) }
     var statusJob by remember { mutableStateOf<Job?>(null) }
     var isExposing by remember { mutableStateOf(false) }
+    isReviewBusyProvider = {
+        isExposing || isPreparingShare || showFilmCatalog || showDiagnostics ||
+            showRecipeShareSheet || showRecipeImportSheet || showRawPipelineGuide ||
+            showLicenseActivationSheet || paywallContext != null || activeContactSheetRoll != null
+    }
+    LaunchedEffect(surfaceMode) {
+        when (surfaceMode) {
+            AppSurfaceMode.CAMERA -> reviewPrompter.cancelPendingPrompt()
+            AppSurfaceMode.DARKROOM, AppSurfaceMode.PRINT_ROOM -> {
+                reviewPrompter.maybePromptAfterCameraCapturesIfIdle(
+                    activityProvider = { activity },
+                    isBusyProvider = { isReviewBusyProvider() }
+                )
+            }
+        }
+    }
     var exportResult by remember { mutableStateOf<PrintExportResult?>(null) }
     var pendingRecipeCard by remember { mutableStateOf<String?>(null) }
     var savedRecipeCard by remember { mutableStateOf<String?>(null) }
@@ -1245,6 +1277,15 @@ private fun PlataAppRoot(
                 Lifecycle.Event.ON_RESUME -> {
                     isActivityResumed = true
                     audio.setForeground(true)
+                    reviewPrompter.recordActiveDay()
+                    pendingShareReviewSignature?.let { sig ->
+                        pendingShareReviewSignature = null
+                        reviewPrompter.recordPrintExportedAndMaybePrompt(
+                            dedupToken = "print-$sig",
+                            activityProvider = { activity },
+                            isBusyProvider = { isReviewBusyProvider() }
+                        )
+                    }
                     val grantedNow = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) ==
                         PackageManager.PERMISSION_GRANTED
                     if (grantedNow != hasCameraPermission) {
@@ -1759,6 +1800,7 @@ private fun PlataAppRoot(
                                 matStyle = shot.effectiveMatStyle.name
                             )
                             diagnostics.log("Capture", "Saved monochrome print ${shot.baseRecipeName} (${shot.colorFilter.code}, src=${srcW}x${srcH}, out=${exported.width}x${exported.height})")
+                            reviewPrompter.recordCameraCaptureSaved(dedupToken = "capture-$capturedAtMs-${committed.file.name}")
                             if (!quickSnap) postBanner(PlataL10n.trf("已保存 · %@", appLanguage, shot.baseRecipeName))
                         }.onFailure {
                             diagnostics.log("Capture", "Negative saved, print failed: ${it.message}", level = "ERROR")
@@ -2018,6 +2060,10 @@ private fun PlataAppRoot(
                         activeToningCardId = saved.id
                         diagnostics.log("Darkroom", "Saved custom darkroom toning card ${saved.name}")
                         postBanner(PlataL10n.trf("已存入暗房调色卡「%@」", appLanguage, saved.displayNameZh))
+                        reviewPrompter.recordCustomRecipeSavedAndMaybePrompt(
+                            activityProvider = { activity },
+                            isBusyProvider = { isReviewBusyProvider() }
+                        )
                     },
                     onSaveCardToGallery = { payload, onComplete -> exportCard(payload, onComplete) },
                     onShareCard = { payload -> exportCard(payload) },
@@ -2185,7 +2231,15 @@ private fun PlataAppRoot(
                         diagnostics.log("ContactSheet", "Sent ${frame.frameCode} to Darkroom")
                         postBanner(PlataL10n.trf("已将 %@ 送入银盐暗房", appLanguage, frame.frameCode))
                     },
+                    onPosterExported = {
+                        reviewPrompter.recordPrintExportedAndMaybePrompt(
+                            dedupToken = "contact-sheet-${sheetRoll.id}",
+                            activityProvider = { activity },
+                            isBusyProvider = { isExposing || isPreparingShare || showDiagnostics || paywallContext != null }
+                        )
+                    },
                     onDismiss = {
+                        reviewPrompter.cancelPendingPrompt()
                         activeContactSheetRoll = null
                         runContactSheetRitual = false
                     }
@@ -2234,6 +2288,11 @@ private fun PlataAppRoot(
                             activeContactSheetRoll = developed
                             runContactSheetRitual = true
                             diagnostics.log("SuperSnap", "Developed roll (${developed.frames.size} frames)")
+                            reviewPrompter.recordSuperSnapRollDevelopedAndMaybePrompt(
+                                frameCount = developed.frames.size,
+                                activityProvider = { activity },
+                                isBusyProvider = { showDiagnostics || paywallContext != null }
+                            )
                         } else {
                             postBanner(PlataL10n.tr("底片保存失败，请重试", appLanguage))
                         }
@@ -3356,6 +3415,10 @@ private fun PlataAppRoot(
                         activeToningCardId = saved.id
                         diagnostics.log("Darkroom", "Saved custom darkroom toning card ${saved.name}")
                         postBanner(PlataL10n.trf("已存入暗房调色卡「%@」", appLanguage, saved.displayNameZh))
+                        reviewPrompter.recordCustomRecipeSavedAndMaybePrompt(
+                            activityProvider = { activity },
+                            isBusyProvider = { isReviewBusyProvider() }
+                        )
                     },
                     onOpenPrintRoom = {
                         if (!hasOpenedPrintRoomOnce && recipeRepo.loadSavedPrintMatStyle() == null && params.effectiveMatStyle == PrintMatStyle.FULL_BLEED) {
@@ -3699,7 +3762,14 @@ private fun PlataAppRoot(
                                 diagnostics.log("PrintRoom", "Share print local gallery save skipped; launching share sheet directly (${printRes.fileName})", level = "WARN")
                             }
                             if (sharing && stillSameNegative) {
+                                pendingShareReviewSignature = currentSignature
                                 sharePrint(printRes, "分享 Ag47 银盐成片")
+                            } else if (didSavePrint && !sharing) {
+                                reviewPrompter.recordPrintExportedAndMaybePrompt(
+                                    dedupToken = "print-$currentSignature",
+                                    activityProvider = { activity },
+                                    isBusyProvider = { isReviewBusyProvider() }
+                                )
                             }
                         } else {
                             if (trigger == com.plata.darkroom.model.PrintExportTriggerSource.SHARE) {

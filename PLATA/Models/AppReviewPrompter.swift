@@ -12,11 +12,15 @@ final class AppReviewPrompter {
 
     private let storageKey = "ag47_store_review_history_v1"
     private let defaults: UserDefaults
+    private let settleDelayNanoseconds: UInt64
+    private let appVersionProvider: () -> String
+    private let requestReviewHandler: (@MainActor (StoreReviewMilestone) -> Bool)?
     private var history: StoreReviewHistory
     private var isKeyboardVisible: Bool = false
     private var pendingTask: Task<Void, Never>?
     private(set) var pendingMilestone: StoreReviewMilestone?
     private var recordedSessionPrintTokens: Set<String> = []
+    private var recordedSessionCaptureTokens: Set<String> = []
     /// [P1-1b 修复] 持有 NotificationCenter block 观察者令牌，在 `deinit`（含单元测试多实例构造）时显式注销，防止句柄累积泄漏。
     private nonisolated(unsafe) var notificationTokens: [NSObjectProtocol] = []
 
@@ -25,8 +29,19 @@ final class AppReviewPrompter {
         return !pendingTask.isCancelled
     }
 
-    init(defaults: UserDefaults = .standard) {
+    init(
+        defaults: UserDefaults = .standard,
+        settleDelayNanoseconds: UInt64 = StoreReviewPolicy.settleDelayNanoseconds,
+        appVersionProvider: (() -> String)? = nil,
+        requestReviewHandler: (@MainActor (StoreReviewMilestone) -> Bool)? = nil
+    ) {
         self.defaults = defaults
+        self.settleDelayNanoseconds = settleDelayNanoseconds
+        self.appVersionProvider = appVersionProvider ?? {
+            (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String)
+                ?? LaunchDiagnosticsLogger.appVersion
+        }
+        self.requestReviewHandler = requestReviewHandler
         if let data = defaults.data(forKey: storageKey),
            let decoded = try? JSONDecoder().decode(StoreReviewHistory.self, from: data) {
             self.history = decoded
@@ -92,6 +107,26 @@ final class AppReviewPrompter {
         schedulePromptIfEligible(for: .customRecipeSaved, isBusyProvider: isBusyProvider)
     }
 
+    /// Silently records a successfully saved standard camera or QuickSnap photo toward the
+    /// engagement threshold. Never prompts while the user is in the viewfinder or bursting.
+    func recordCameraCaptureSaved(dedupToken: String? = nil) {
+        if let token = dedupToken {
+            guard recordedSessionCaptureTokens.insert(token).inserted else { return }
+        }
+        history.recordActiveDay()
+        history.savedPrintCount += 1
+        history.capturedPhotoCount += 1
+        persist()
+    }
+
+    /// Evaluates whether accumulated camera/QuickSnap captures may quietly trigger a review
+    /// prompt once the user has left the viewfinder and landed in an idle editor surface.
+    func maybePromptAfterCameraCapturesIfIdle(
+        isBusyProvider: @escaping @MainActor () -> Bool
+    ) {
+        schedulePromptIfEligible(for: .cameraCaptureReviewed, isBusyProvider: isBusyProvider)
+    }
+
     /// [P1-1a 修复] 取消尚未到期的 700ms 延迟评分检查：
     /// - 修改原因：在 `SuperSnapScreenView.triggerRewindAndDevelop()` 中，`onOpenContactSheet(developed)` 会立即关闭盲拍页
     ///   并转场至 `ContactSheetView`，导致 `SuperSnapScreenView.onDisappear` 在毫秒级内调用 `cancelPendingPrompt()`，
@@ -114,6 +149,12 @@ final class AppReviewPrompter {
         UIApplication.shared.open(url)
     }
 
+    /// Neutral support & feedback page link (no sentiment pre-screening or review gating).
+    func openSupportPage() {
+        guard let url = StoreReviewPolicy.supportURL else { return }
+        UIApplication.shared.open(url)
+    }
+
     // MARK: - Internal Scheduling & StoreKit Invocation
 
     private func schedulePromptIfEligible(
@@ -121,12 +162,14 @@ final class AppReviewPrompter {
         isBusyProvider: @escaping @MainActor () -> Bool
     ) {
         let appVersion = currentAppVersion()
+        // Check non-transient policy gates upfront, deferring live `isBusyProvider()` until after
+        // the 700ms settle delay so dismissing sheets (e.g. RecipeShareSheet) are not prematurely killed.
         guard StoreReviewPolicy.shouldRequestReview(
             for: milestone,
             history: history,
             appVersion: appVersion,
             now: Date(),
-            isBusy: isBusyProvider(),
+            isBusy: false,
             isKeyboardVisible: isKeyboardVisible
         ) else {
             return
@@ -134,8 +177,11 @@ final class AppReviewPrompter {
 
         pendingTask?.cancel()
         pendingMilestone = milestone
+        let delayNs = self.settleDelayNanoseconds
         pendingTask = Task { @MainActor [weak self] in
-            try? await Task.sleep(nanoseconds: StoreReviewPolicy.settleDelayNanoseconds)
+            if delayNs > 0 {
+                try? await Task.sleep(nanoseconds: delayNs)
+            }
             guard !Task.isCancelled, let self else { return }
             defer {
                 if self.pendingMilestone == milestone {
@@ -154,6 +200,13 @@ final class AppReviewPrompter {
                 isBusy: isBusyProvider(),
                 isKeyboardVisible: self.isKeyboardVisible
             ) else {
+                return
+            }
+
+            if let handler = self.requestReviewHandler {
+                guard handler(milestone) else { return }
+                self.history.recordPrompted(appVersion: version, at: now)
+                self.persist()
                 return
             }
 
@@ -181,8 +234,7 @@ final class AppReviewPrompter {
     }
 
     private func currentAppVersion() -> String {
-        (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String)
-            ?? LaunchDiagnosticsLogger.appVersion
+        appVersionProvider()
     }
 
     private func persist() {

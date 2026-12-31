@@ -153,4 +153,124 @@ final class StoreReviewPolicyTests: XCTestCase {
         XCTAssertFalse(prompter.hasPendingPrompt)
         XCTAssertNil(prompter.pendingMilestone)
     }
+
+    /// 8. [P0 回归测试] 保存自定义配方卡时弹窗正在关闭（调用瞬间 busy=true），
+    /// 700ms settle delay 之后变为空闲（busy=false），不得提前误杀 .customRecipeSaved。
+    @MainActor
+    func testCustomRecipeSavedSucceedsWhenSheetDismissesDuringSettleDelay() async {
+        let suiteName = "ag47_review_p0_dismiss_\(UUID().uuidString)"
+        let testDefaults = UserDefaults(suiteName: suiteName)!
+        defer { testDefaults.removePersistentDomain(forName: suiteName) }
+
+        var isSheetOpen = true
+        var promptedMilestones: [StoreReviewMilestone] = []
+        let exp = expectation(description: "Review requested after sheet dismisses")
+
+        let prompter = AppReviewPrompter(
+            defaults: testDefaults,
+            settleDelayNanoseconds: 60_000_000,
+            appVersionProvider: { "1.0.5" },
+            requestReviewHandler: { milestone in
+                promptedMilestones.append(milestone)
+                exp.fulfill()
+                return true
+            }
+        )
+        prompter.recordActiveDay(at: makeDate(2026, 12, 9))
+        prompter.recordActiveDay(at: makeDate(2026, 12, 10))
+        prompter.recordActiveDay(at: makeDate(2026, 12, 11))
+
+        prompter.recordCustomRecipeSavedAndMaybePrompt { isSheetOpen }
+        XCTAssertTrue(prompter.hasPendingPrompt, "Sheet still dismissing at call time must still queue settle check")
+        XCTAssertEqual(prompter.pendingMilestone, .customRecipeSaved)
+
+        // Simulate RecipeShareSheet dismissal completing before settle delay finishes.
+        isSheetOpen = false
+        await fulfillment(of: [exp], timeout: 1.5)
+        XCTAssertEqual(promptedMilestones, [.customRecipeSaved])
+    }
+
+    /// 9. [P0 边界测试] settle delay 结束后仍处于 busy=true，则必须拦截且不计入已弹记录。
+    @MainActor
+    func testCustomRecipeSavedBlockedWhenStillBusyAfterSettleDelay() async {
+        let suiteName = "ag47_review_p0_busy_\(UUID().uuidString)"
+        let testDefaults = UserDefaults(suiteName: suiteName)!
+        defer { testDefaults.removePersistentDomain(forName: suiteName) }
+
+        var callCount = 0
+        let prompter = AppReviewPrompter(
+            defaults: testDefaults,
+            settleDelayNanoseconds: 40_000_000,
+            appVersionProvider: { "1.0.5" },
+            requestReviewHandler: { _ in
+                callCount += 1
+                return true
+            }
+        )
+        prompter.recordActiveDay(at: makeDate(2026, 12, 9))
+        prompter.recordActiveDay(at: makeDate(2026, 12, 10))
+        prompter.recordActiveDay(at: makeDate(2026, 12, 11))
+
+        prompter.recordCustomRecipeSavedAndMaybePrompt { true }
+        try? await Task.sleep(nanoseconds: 120_000_000)
+        XCTAssertEqual(callCount, 0)
+        XCTAssertFalse(prompter.hasPendingPrompt)
+    }
+
+    /// 10. [P1 回归测试] 标准相机/快拍直出只静默计数（绝不打断取景），
+    /// 满 3 张后进入暗房空闲态才允许触发一次 .cameraCaptureReviewed。
+    @MainActor
+    func testCameraCaptureCountsTowardThresholdWithoutPromptingInViewfinderAndPromptsWhenIdle() async {
+        let suiteName = "ag47_review_p1_capture_\(UUID().uuidString)"
+        let testDefaults = UserDefaults(suiteName: suiteName)!
+        defer { testDefaults.removePersistentDomain(forName: suiteName) }
+
+        var prompted: [StoreReviewMilestone] = []
+        let exp = expectation(description: "Idle review triggered after 3 captures")
+        let prompter = AppReviewPrompter(
+            defaults: testDefaults,
+            settleDelayNanoseconds: 30_000_000,
+            appVersionProvider: { "1.0.5" },
+            requestReviewHandler: { milestone in
+                prompted.append(milestone)
+                exp.fulfill()
+                return true
+            }
+        )
+
+        prompter.recordCameraCaptureSaved(dedupToken: "cap-1")
+        prompter.recordCameraCaptureSaved(dedupToken: "cap-2")
+        prompter.recordCameraCaptureSaved(dedupToken: "cap-2") // deduped
+        XCTAssertFalse(prompter.hasPendingPrompt)
+
+        prompter.maybePromptAfterCameraCapturesIfIdle { false }
+        XCTAssertFalse(prompter.hasPendingPrompt, "2 unique captures must not meet threshold")
+
+        prompter.recordCameraCaptureSaved(dedupToken: "cap-3")
+        XCTAssertFalse(prompter.hasPendingPrompt, "Camera capture itself must never prompt in viewfinder")
+
+        prompter.maybePromptAfterCameraCapturesIfIdle { false }
+        XCTAssertTrue(prompter.hasPendingPrompt)
+        await fulfillment(of: [exp], timeout: 1.5)
+        XCTAssertEqual(prompted, [.cameraCaptureReviewed])
+    }
+
+    /// 11. 兼容旧版本 UserDefaults JSON（缺少 capturedPhotoCount 字段）并校验支持页链接。
+    func testHistoryBackwardCompatibleDecodingAndSupportURL() throws {
+        let legacyJSON = """
+        {
+          "activeDayKeys": ["2026-12-09", "2026-12-10", "2026-12-11"],
+          "savedPrintCount": 3,
+          "completedExportCount": 2,
+          "developedRollCount": 1,
+          "savedRecipeCount": 1
+        }
+        """.data(using: .utf8)!
+        let decoded = try JSONDecoder().decode(StoreReviewHistory.self, from: legacyJSON)
+        XCTAssertEqual(decoded.capturedPhotoCount, 0)
+        XCTAssertEqual(decoded.savedPrintCount, 3)
+        XCTAssertEqual(decoded.savedRecipeCount, 1)
+        XCTAssertEqual(StoreReviewPolicy.supportURLString, "https://ag47.foxlaoy.com/support")
+        XCTAssertEqual(StoreReviewPolicy.supportURL?.absoluteString, StoreReviewPolicy.supportURLString)
+    }
 }

@@ -2420,6 +2420,7 @@ struct CameraScreenView: View {
                 level: result.print == .saved && vaultOk && result.original != .failed ? .info : .warning,
                 "Capture \(stock.code) [\(bundle.pipelineTag)] vault=\(vaultOk) print=\(result.print) original=\(result.original) in \(ms)ms")
             if result.print == .saved {
+                AppReviewPrompter.shared.recordCameraCaptureSaved(dedupToken: "capture-\(capture.sequence)")
                 let status: String
                 if !vaultOk {
                     status = l10n.tr("成片已存相册 · 暗房底片入库失败")

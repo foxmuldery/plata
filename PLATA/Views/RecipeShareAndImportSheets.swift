@@ -117,8 +117,8 @@ struct RecipeShareSheet: View {
                         )
                         HapticEngine.shared.filmLoadConfirm()
                         SoundEngine.shared.playFilmLoad()
-                        onRecipeSaved(created)
                         dismiss()
+                        onRecipeSaved(created)
                     } label: {
                         HStack(spacing: 8) {
                             Image(systemName: "rectangle.stack.badge.plus")
