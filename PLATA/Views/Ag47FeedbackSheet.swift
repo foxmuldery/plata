@@ -138,6 +138,8 @@ struct Ag47FeedbackSheet: View {
     @State private var text = ""
     @State private var email = ""
     @State private var includeDevice = true
+    @State private var showDeviceDetails = false
+    private let openDiagnostics: (() -> Void)?
     @State private var sending = false
     @State private var sent = false
     @State private var fallback = false
@@ -146,8 +148,9 @@ struct Ag47FeedbackSheet: View {
     private enum Field { case message, reply }
     @FocusState private var editing: Field?
 
-    init(origin: FeedbackOrigin) {
+    init(origin: FeedbackOrigin, openDiagnostics: (() -> Void)? = nil) {
         self.origin = origin
+        self.openDiagnostics = openDiagnostics
         _category = State(initialValue: origin == .restore ? .billing : .bug)
     }
 
@@ -188,6 +191,7 @@ struct Ag47FeedbackSheet: View {
                             }
                             .buttonStyle(MachinedButtonStyle()).disabled(!draft.valid || sending)
                             .opacity(draft.valid ? 1 : 0.55).id("send")
+                            helpLinks.disabled(sending)
                         }.padding(18)
                     }
                     .scrollDismissesKeyboard(.interactively)
@@ -237,19 +241,60 @@ struct Ag47FeedbackSheet: View {
         if !draft.validEmail { Text(l10n.tr("请检查邮箱地址")).foregroundStyle(PlataColors.crimsonReadout).font(.footnote) }
         HStack {
             VStack(alignment: .leading, spacing: 4) {
-                Text(l10n.tr("附带诊断信息")).font(.subheadline)
-                if let d = draft.diagnostics {
+                Button {
+                    HapticEngine.shared.keyClick()
+                    showDeviceDetails.toggle()
+                } label: {
+                    HStack(spacing: 8) {
+                        Text(l10n.tr("附带诊断信息"))
+                        if includeDevice {
+                            Image(systemName: showDeviceDetails ? "chevron.down" : "chevron.forward")
+                                .font(.caption).foregroundStyle(PlataColors.satinSilverMid)
+                        }
+                    }.font(.subheadline).frame(minHeight: 44)
+                }
+                .disabled(!includeDevice)
+                .accessibilityValue(l10n.tr(showDeviceDetails ? "收起" : "展开"))
+                if showDeviceDetails, let d = draft.diagnostics {
                     Text(["app_version","platform","os_version","device_model","locale","context"].compactMap { d[$0] }.joined(separator: " · "))
                         .font(.caption.monospaced()).foregroundStyle(PlataColors.satinSilverMid)
                 }
             }
             Spacer()
-            MachinedKnurledToggleSwitch(isOn: $includeDevice) { _ in HapticEngine.shared.switchSnap() }
+            MachinedKnurledToggleSwitch(isOn: $includeDevice) { enabled in
+                if !enabled { showDeviceDetails = false }
+                HapticEngine.shared.switchSnap()
+            }
                 .frame(minWidth: 44, minHeight: 44).accessibilityLabel(l10n.tr("附带诊断信息"))
                 .accessibilityValue(includeDevice ? l10n.tr("已开启") : l10n.tr("已关闭"))
         }
         Text(l10n.tr("仅用于排查和回复") + " · " + Ag47Feedback.address)
             .font(.footnote).foregroundStyle(PlataColors.satinSilverMid)
+    }
+
+    private var helpLinks: some View {
+        HStack(spacing: 16) {
+            Button {
+                editing = nil
+                HapticEngine.shared.keyClick()
+                AppReviewPrompter.shared.openSupportPage()
+            } label: {
+                Label(l10n.tr("技术支持"), systemImage: "arrow.up.right").frame(minHeight: 44)
+            }
+            if let openDiagnostics {
+                Spacer(minLength: 0)
+                Button {
+                    editing = nil
+                    HapticEngine.shared.keyClick()
+                    openDiagnostics()
+                } label: {
+                    Label(l10n.tr("高级诊断"), systemImage: "waveform.path.ecg").frame(minHeight: 44)
+                }
+            }
+        }
+        .font(.footnote.weight(.medium))
+        .foregroundStyle(PlataColors.satinSilverMid)
+        .buttonStyle(.plain)
     }
 
     private var recovery: some View {

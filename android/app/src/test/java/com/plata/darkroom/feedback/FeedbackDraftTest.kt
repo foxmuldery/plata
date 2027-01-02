@@ -9,6 +9,25 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class FeedbackDraftTest {
+    @Test fun advancedDiagnosticsReturnsToTheSameFeedbackSession() {
+        val host = FeedbackHost()
+        host.open(FeedbackOrigin.SETTINGS)
+        host.showDiagnostics()
+        assertTrue(host.showingDiagnostics)
+        host.open(FeedbackOrigin.EXPORT, "export failed")
+        assertEquals("export failed", host.reportFailure)
+        assertEquals(FeedbackOrigin.SETTINGS, host.origin)
+        host.returnToDraft()
+        assertFalse(host.showingDiagnostics)
+        assertNull(host.reportFailure)
+        assertNull(host.error)
+        assertEquals(FeedbackOrigin.SETTINGS, host.origin)
+        host.close()
+        host.open(FeedbackOrigin.PHOTO)
+        host.showDiagnostics()
+        assertFalse(host.showingDiagnostics)
+    }
+
     @Test fun optOutOmitsMetadataAndPreservesMailBody() {
         val body = "A+B & ?# 中文\nB"
         val draft = FeedbackDraft(Category.IDEA, body, "  ", null)

@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -29,6 +30,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
@@ -147,6 +149,12 @@ fun DiagnosticsSheet(
         appContext.getSharedPreferences("ag47_founder_gate_prefs", android.content.Context.MODE_PRIVATE)
     }
     val feedback = LocalFeedback.current
+    val settingsScroll = rememberLazyListState()
+    DisposableEffect(feedback) {
+        onDispose {
+            if (feedback.showingDiagnostics) feedback.returnToDraft()
+        }
+    }
     var founderProPanelUnlocked by remember {
         mutableStateOf(founderPrefs.getBoolean("ag47_founder_pro_panel_unlocked", false))
     }
@@ -154,11 +162,10 @@ fun DiagnosticsSheet(
     var lastBrandBadgeTapMs by remember { mutableLongStateOf(0L) }
     var expandedSessionId by remember { mutableStateOf<String?>(null) }
     var versionTapCount by remember { mutableIntStateOf(0) }
-    var showDiagnosticsLogsSubpage by remember { mutableStateOf(false) }
 
     BackHandler {
-        if (showDiagnosticsLogsSubpage) {
-            showDiagnosticsLogsSubpage = false
+        if (feedback.showingDiagnostics) {
+            feedback.returnToDraft()
         } else {
             onDismiss()
         }
@@ -190,7 +197,8 @@ fun DiagnosticsSheet(
             }
         }
 
-        Column(modifier = Modifier.fillMaxSize()) {
+        // Keep the hidden settings controls out of hit testing and TalkBack.
+        if (!feedback.showingDiagnostics) Column(modifier = Modifier.fillMaxSize()) {
             // Brushed Satin Titanium Top Header Bar (Exact Match to Camera Top Plate: Left ● Ag47 | Center 设置 | Right ✕)
             Column(
                 modifier = Modifier
@@ -303,6 +311,7 @@ fun DiagnosticsSheet(
             }
 
             LazyColumn(
+                state = settingsScroll,
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()
@@ -1024,8 +1033,7 @@ fun DiagnosticsSheet(
                     }
                 }
 
-                items(2) { index ->
-                    val directFeedback = index == 0
+                item {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1036,8 +1044,7 @@ fun DiagnosticsSheet(
                             .border(0.7.dp, Color.White.copy(alpha = 0.11f), RoundedCornerShape(11.dp))
                             .clickable {
                                 audio.playFilterClick()
-                                if (directFeedback) feedback.open(FeedbackOrigin.SETTINGS)
-                                else com.plata.darkroom.review.AppReviewPrompter.openSupportPage(appContext)
+                                feedback.open(FeedbackOrigin.SETTINGS)
                             }
                             .padding(horizontal = 14.dp, vertical = 12.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -1048,13 +1055,13 @@ fun DiagnosticsSheet(
                             verticalArrangement = Arrangement.spacedBy(2.dp)
                         ) {
                             Text(
-                                text = tr(if (directFeedback) "反馈给开发者" else "问题反馈 / 技术支持"),
+                                text = tr("反馈给开发者"),
                                 color = PlataColors.BrushedSilver,
                                 fontSize = 13.5.sp,
                                 fontWeight = FontWeight.SemiBold
                             )
                             Text(
-                                text = if (directFeedback) com.plata.darkroom.feedback.FeedbackDraft.ADDRESS else "ag47.foxlaoy.com/support",
+                                text = com.plata.darkroom.feedback.FeedbackDraft.ADDRESS,
                                 color = PlataColors.TextSecondary,
                                 fontSize = 10.5.sp,
                                 fontFamily = FontFamily.Monospace,
@@ -1063,53 +1070,10 @@ fun DiagnosticsSheet(
                         }
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            text = if (directFeedback) "›" else "↗",
+                            text = "›",
                             color = PlataColors.TextSecondary,
                             fontSize = 14.sp,
                             fontWeight = FontWeight.SemiBold
-                        )
-                    }
-                }
-
-                // 3. Subtle Single-Line Entry to Secondary Diagnostics & Logs Sub-Page
-                item {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(11.dp))
-                            .background(Color.White.copy(alpha = 0.03f))
-                            .border(0.7.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(11.dp))
-                            .clickable {
-                                audio.playFilterClick()
-                                showDiagnosticsLogsSubpage = true
-                            }
-                            .padding(horizontal = 14.dp, vertical = 12.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(
-                            modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(2.dp)
-                        ) {
-                            Text(
-                                text = tr("诊断与日志"),
-                                color = PlataColors.BrushedSilver,
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Medium
-                            )
-                            Text(
-                                text = tr("异常自动上报、启动记录与问题上报"),
-                                color = PlataColors.TextMuted,
-                                fontSize = 10.5.sp,
-                                maxLines = 1
-                            )
-                        }
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = "›",
-                            color = PlataColors.TextMuted,
-                            fontSize = 18.sp,
-                            fontWeight = FontWeight.Normal
                         )
                     }
                 }
@@ -1119,7 +1083,18 @@ fun DiagnosticsSheet(
         }
 
         // Dedicated Secondary Sub-Page: Diagnostics, Error Auto-Upload Toggle & Recent 10 Launch Sessions
-        if (showDiagnosticsLogsSubpage) {
+        if (feedback.showingDiagnostics) {
+            feedback.reportFailure?.let { reason ->
+                androidx.compose.material3.AlertDialog(
+                    onDismissRequest = feedback::returnToDraft,
+                    text = { Text(reason) },
+                    confirmButton = {
+                        androidx.compose.material3.TextButton(onClick = feedback::returnToDraft) {
+                            Text(tr("返回反馈"))
+                        }
+                    }
+                )
+            }
             Column(
                 modifier = Modifier
                     .fillMaxSize()
@@ -1143,11 +1118,11 @@ fun DiagnosticsSheet(
                         Box(
                             modifier = Modifier
                                 .align(Alignment.CenterStart)
-                                .size(36.dp)
+                                .size(48.dp)
                                 .clip(CircleShape)
-                                .clickable {
+                                .clickable(onClickLabel = tr("返回反馈")) {
                                     audio.playFilterClick()
-                                    showDiagnosticsLogsSubpage = false
+                                    feedback.returnToDraft()
                                 },
                             contentAlignment = Alignment.Center
                         ) {
@@ -1159,30 +1134,12 @@ fun DiagnosticsSheet(
                             )
                         }
                         Text(
-                            text = tr("诊断与日志"),
+                            text = tr("高级诊断"),
                             color = Color(0xFF141518),
                             fontSize = 15.5.sp,
                             fontWeight = FontWeight.Bold,
                             modifier = Modifier.align(Alignment.Center)
                         )
-                        Box(
-                            modifier = Modifier
-                                .align(Alignment.CenterEnd)
-                                .size(28.dp)
-                                .clip(CircleShape)
-                                .background(
-                                    Brush.verticalGradient(listOf(Color(0xFFE0E0E3), Color(0xFFAEAEB2)))
-                                )
-                                .border(0.85.dp, Color.Black.copy(alpha = 0.45f), CircleShape)
-                                .clickable {
-                                    audio.playFilterClick()
-                                    showDiagnosticsLogsSubpage = false
-                                    onDismiss()
-                                },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text("✕", color = Color(0xFF141518), fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                        }
                     }
                     Box(modifier = Modifier.fillMaxWidth().height(1.5.dp).background(Color.Black.copy(alpha = 0.92f)))
                 }

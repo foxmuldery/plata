@@ -58,9 +58,7 @@ struct DiagnosticsAboutSheet: View {
                         hardwareControlsPanel
                         appStoreReviewPanel
                         supportFeedbackPanel
-                        supportPagePanel
-                        diagnosticsSubpageEntryRow
-                            .id("diagnostics_subpage_entry")
+                            .id("feedback_entry")
                     }
                     .padding(.horizontal, 16)
                     .padding(.top, 14)
@@ -70,12 +68,12 @@ struct DiagnosticsAboutSheet: View {
                 .onAppear {
                     if ProcessInfo.processInfo.environment["PLATA_LAUNCH_SETTINGS_BOTTOM"] == "1" {
                         DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
-                            scrollProxy.scrollTo("diagnostics_subpage_entry", anchor: .bottom)
+                            scrollProxy.scrollTo("feedback_entry", anchor: .bottom)
                         }
                     }
                     if ProcessInfo.processInfo.environment["PLATA_LAUNCH_SETTINGS_DIAG"] == "1" {
                         DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
-                            showDiagnosticsSubpage = true
+                            showFeedback = true
                         }
                     }
                 }
@@ -84,17 +82,29 @@ struct DiagnosticsAboutSheet: View {
         }
         .background(VulcaniteLeatheretteBackground(topSeam: false).ignoresSafeArea())
         .preferredColorScheme(.dark)
-        .onAppear {
-            reloadSessions()
-        }
-        .sheet(isPresented: $showDiagnosticsSubpage) {
-            diagnosticsLogsSubpageSheet.feedbackOnFailure($reportFailure)
-        }
         .sheet(isPresented: $showCalibrationLab) {
             ProCalibrationLabSheet()
                 .environmentObject(recipeStore)
         }
-        .sheet(isPresented: $showFeedback) { Ag47FeedbackSheet(origin: .settings) }
+        .sheet(isPresented: $showFeedback) {
+            Ag47FeedbackSheet(origin: .settings) { showDiagnosticsSubpage = true }
+                .sheet(isPresented: $showDiagnosticsSubpage) {
+                    diagnosticsLogsSubpageSheet
+                        .onAppear { reloadSessions() }
+                        .alert(item: $reportFailure) { issue in
+                            Alert(title: Text(issue.message), dismissButton: .default(Text(l10n.tr("返回反馈"))) {
+                                showDiagnosticsSubpage = false
+                            })
+                        }
+                }
+                #if DEBUG
+                .onAppear {
+                    if ProcessInfo.processInfo.environment["PLATA_LAUNCH_SETTINGS_DIAG"] == "1" {
+                        showDiagnosticsSubpage = true
+                    }
+                }
+                #endif
+        }
         .sheet(isPresented: $showPaywallPreview) {
             DarkroomPaywallSheet(context: .general)
                 .environmentObject(storeManager)
@@ -410,7 +420,6 @@ struct DiagnosticsAboutSheet: View {
                         HapticEngine.shared.switchSnap()
                         if newValue { SoundEngine.shared.playSwitchSnap() }
                         LaunchDiagnosticsLogger.shared.log(category: "Settings", "Sound Effects toggled: \(newValue ? "ON" : "OFF")")
-                        reloadSessions()
                     }
                 )
             )
@@ -426,7 +435,6 @@ struct DiagnosticsAboutSheet: View {
                         hapticEngine.isHapticsEnabled = newValue
                         if newValue { HapticEngine.shared.switchSnap() }
                         LaunchDiagnosticsLogger.shared.log(category: "Settings", "CoreHaptics toggled: \(newValue ? "ON" : "OFF")")
-                        reloadSessions()
                     }
                 )
             )
@@ -443,7 +451,6 @@ struct DiagnosticsAboutSheet: View {
                         HapticEngine.shared.switchSnap()
                         SoundEngine.shared.playSwitchSnap()
                         LaunchDiagnosticsLogger.shared.log(category: "Settings", "Horizon level toggled: \(newValue ? "ON" : "OFF")")
-                        reloadSessions()
                     }
                 )
             )
@@ -460,7 +467,6 @@ struct DiagnosticsAboutSheet: View {
                         HapticEngine.shared.switchSnap()
                         SoundEngine.shared.playSwitchSnap()
                         LaunchDiagnosticsLogger.shared.log(category: "Settings", "Keep color original toggled: \(newValue ? "ON" : "OFF")")
-                        reloadSessions()
                     }
                 )
             )
@@ -543,7 +549,6 @@ struct DiagnosticsAboutSheet: View {
                                             SoundEngine.shared.playDetentTick()
                                             l10n.language = lang
                                             LaunchDiagnosticsLogger.shared.log(category: "Settings", "Interface language changed to \(lang.rawValue)")
-                                            reloadSessions()
                                             withAnimation(.spring(response: 0.28, dampingFraction: 0.84)) {
                                                 proxy.scrollTo(lang.id, anchor: .center)
                                             }
@@ -628,7 +633,6 @@ struct DiagnosticsAboutSheet: View {
             opticalPrefs.screenOrientationMode = mode
             OrientationController.shared.apply(mode, snapAutoToDevice: true)
             LaunchDiagnosticsLogger.shared.log(category: "Settings", "Screen orientation changed to \(mode.rawValue)")
-            reloadSessions()
         } label: {
             ZStack(alignment: .topTrailing) {
                 Text(label)
@@ -674,50 +678,13 @@ struct DiagnosticsAboutSheet: View {
         .padding(.vertical, 12)
     }
 
-    // MARK: - Subtle Single-Line Diagnostics Sub-Page Entry & Dedicated Secondary Sheet
-
-    private var diagnosticsSubpageEntryRow: some View {
-        Button {
-            HapticEngine.shared.keyClick()
-            SoundEngine.shared.playFilterClick()
-            reloadSessions()
-            showDiagnosticsSubpage = true
-        } label: {
-            HStack(spacing: 12) {
-                Image(systemName: "waveform.path.ecg")
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(PlataColors.dimEngraving)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(l10n.tr("诊断与日志"))
-                        .font(.system(size: 13, weight: .medium))
-                        .foregroundStyle(PlataColors.satinSilverLight)
-                    Text(l10n.tr("异常自动上报、启动记录与问题上报"))
-                        .font(.system(size: 10.5))
-                        .foregroundStyle(PlataColors.dimEngraving)
-                        .lineLimit(1)
-                }
-                Spacer(minLength: 8)
-                Image(systemName: "chevron.right")
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(PlataColors.dimEngraving)
-            }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 11)
-            .background(Color.white.opacity(0.03), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 11, style: .continuous)
-                    .stroke(Color.white.opacity(0.08), lineWidth: 0.7)
-            )
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-    }
+    // MARK: - Advanced diagnostics, opened from the feedback form
 
     private var diagnosticsLogsSubpageSheet: some View {
         let darkEngraving = Color(red: 20.0 / 255.0, green: 21.0 / 255.0, blue: 24.0 / 255.0)
         return VStack(spacing: 0) {
             ZStack {
-                Text(l10n.tr("诊断与日志"))
+                Text(l10n.tr("高级诊断"))
                     .font(.system(size: 15.5, weight: .bold))
                     .tracking(-0.3)
                     .foregroundStyle(darkEngraving)
@@ -1018,62 +985,14 @@ struct DiagnosticsAboutSheet: View {
     }
 
     private var appStoreReviewPanel: some View {
-        Button {
-            HapticEngine.shared.keyClick()
-            SoundEngine.shared.playFilterClick()
+        supportRow(title: l10n.tr("去 App Store 评个分"), detail: "App Store · Ag47", icon: "star", external: true) {
             AppReviewPrompter.shared.openAppStoreWriteReview()
-        } label: {
-            HStack(spacing: 12) {
-                Image(systemName: "star")
-                    .font(.system(size: 13.5, weight: .semibold))
-                    .foregroundStyle(PlataColors.engravedLabel.opacity(0.85))
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(manualReviewButtonTitle)
-                        .font(.system(size: 13.5, weight: .semibold))
-                        .foregroundStyle(PlataColors.engravedLabel)
-                    Text("App Store · Ag47")
-                        .font(.system(size: 10.5, weight: .regular, design: .monospaced))
-                        .foregroundStyle(PlataColors.dimEngraving)
-                }
-                Spacer(minLength: 8)
-                Image(systemName: "arrow.up.right")
-                    .font(.system(size: 11.5, weight: .semibold))
-                    .foregroundStyle(PlataColors.dimEngraving)
-            }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 12)
-            .background(
-                LinearGradient(
-                    colors: [Color(white: 0.14), Color(white: 0.095)],
-                    startPoint: .top,
-                    endPoint: .bottom
-                ),
-                in: RoundedRectangle(cornerRadius: 11, style: .continuous)
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 11, style: .continuous)
-                    .stroke(Color.white.opacity(0.11), lineWidth: 0.7)
-            )
         }
-        .buttonStyle(MachinedButtonStyle())
     }
 
-    /// [P1-2 修复] 统一接入 19 国语言统一词典，
-    /// 消除原先硬编码 switch 仅覆盖 8 个语种、其余 10 个 CFBundleLocalizations 语种全部回退英文的本地化断层。
-    private var manualReviewButtonTitle: String {
-        l10n.tr("去 App Store 评个分")
-    }
-
-    /// 中立直达技术支持与反馈页面（严格遵守苹果 1.1.7 / 5.6.1，零情绪过滤、零好评闸门）。
     private var supportFeedbackPanel: some View {
         supportRow(title: l10n.tr("反馈给开发者"), detail: Ag47Feedback.address, icon: "paperplane", external: false) {
             showFeedback = true
-        }
-    }
-
-    private var supportPagePanel: some View {
-        supportRow(title: l10n.tr("问题反馈 / 技术支持"), detail: "ag47.foxlaoy.com/support", icon: "questionmark.circle", external: true) {
-            AppReviewPrompter.shared.openSupportPage()
         }
     }
 

@@ -9,6 +9,11 @@ import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.OpenInNew
+import androidx.compose.material.icons.filled.MonitorHeart
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -40,12 +45,34 @@ import kotlinx.coroutines.withContext
 internal class FeedbackHost {
     var origin by mutableStateOf<FeedbackOrigin?>(null)
     var error by mutableStateOf<String?>(null)
+    var showingDiagnostics by mutableStateOf(false)
+        private set
+    var reportFailure by mutableStateOf<String?>(null)
+        private set
+
+    fun showDiagnostics() {
+        if (origin == FeedbackOrigin.SETTINGS && error == null) showingDiagnostics = true
+    }
+
+    fun returnToDraft() {
+        reportFailure = null
+        showingDiagnostics = false
+    }
+
     fun open(source: FeedbackOrigin, reason: String? = null) {
+        if (showingDiagnostics && source == FeedbackOrigin.EXPORT) {
+            reportFailure = reason
+            return
+        }
         if (origin != null) return
         error = reason
         origin = source
     }
-    fun close() { origin = null; error = null }
+    fun close() {
+        returnToDraft()
+        origin = null
+        error = null
+    }
 }
 
 internal val LocalFeedback = staticCompositionLocalOf { FeedbackHost() }
@@ -74,6 +101,7 @@ internal fun FeedbackDialog(host: FeedbackHost, audio: PlataAudioHaptics) {
     var message by remember { mutableStateOf("") }
     var email by remember { mutableStateOf("") }
     var include by remember { mutableStateOf(true) }
+    var details by remember { mutableStateOf(false) }
     var sending by remember { mutableStateOf(false) }
     var sent by remember { mutableStateOf(false) }
     var fallback by remember { mutableStateOf(false) }
@@ -86,6 +114,8 @@ internal fun FeedbackDialog(host: FeedbackHost, audio: PlataAudioHaptics) {
     ) else null
     val draft = FeedbackDraft(category, message, email, diagnostics)
     val scroll = rememberScrollState()
+    // Keep the draft and its scroll position composed while the settings layer shows logs.
+    if (host.showingDiagnostics) return
     Dialog(onDismissRequest = { if (!sending) host.close() }, properties = DialogProperties(
         dismissOnClickOutside = false, dismissOnBackPress = !sending, usePlatformDefaultWidth = false
     )) {
@@ -153,11 +183,27 @@ internal fun FeedbackDialog(host: FeedbackHost, audio: PlataAudioHaptics) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     val label = tr("附带诊断信息")
                     Column(Modifier.weight(1f).padding(end = 8.dp)) {
-                        Text(label, color = PlataColors.TextPrimary)
-                        if (diagnostics != null) Text(diagnostics.values.joinToString(" · "),
+                        Row(Modifier.heightIn(min = 48.dp)
+                            .clickable(enabled = include && !sending, role = Role.Button) {
+                                audio.playFilterClick()
+                                details = !details
+                            }, verticalAlignment = Alignment.CenterVertically) {
+                            Text(label, color = PlataColors.TextPrimary, modifier = Modifier.weight(1f, fill = false))
+                            if (include) Icon(
+                                if (details) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                                tr(if (details) "收起" else "展开"), tint = PlataColors.BrushedSilver
+                            )
+                        }
+                        if (details && diagnostics != null) Text(diagnostics.values.joinToString(" · "),
                             color = PlataColors.TextSecondary, fontFamily = FontFamily.Monospace, fontSize = 12.sp)
                     }
-                    MachinedKnurledToggleSwitch(include, { if (!sending) { audio.playSwitchSnap(); include = it } },
+                    MachinedKnurledToggleSwitch(include, { enabled ->
+                        if (!sending) {
+                            audio.playSwitchSnap()
+                            include = enabled
+                            if (!enabled) details = false
+                        }
+                    },
                         Modifier.semantics { contentDescription = label; role = Role.Switch })
                 }
                 Text(tr("仅用于排查和回复") + " · " + FeedbackDraft.ADDRESS, color = PlataColors.TextSecondary, fontSize = 13.sp)
@@ -195,6 +241,28 @@ internal fun FeedbackDialog(host: FeedbackHost, audio: PlataAudioHaptics) {
                     if (sending) CircularProgressIndicator(Modifier.size(22.dp), color = PlataColors.TextPrimary)
                     else Text(tr("发送反馈"), color = if (draft.valid) PlataColors.TextPrimary else PlataColors.TextSecondary,
                         fontWeight = FontWeight.SemiBold)
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TextButton(enabled = !sending, modifier = Modifier.weight(1f), onClick = {
+                        focus.clearFocus()
+                        audio.playFilterClick()
+                        com.plata.darkroom.review.AppReviewPrompter.openSupportPage(context)
+                    }) {
+                        Icon(Icons.Default.OpenInNew, null, Modifier.size(16.dp), tint = PlataColors.BrushedSilver)
+                        Spacer(Modifier.width(6.dp))
+                        Text(tr("技术支持"), color = PlataColors.BrushedSilver, fontSize = 13.sp)
+                    }
+                    if (source == FeedbackOrigin.SETTINGS) {
+                        TextButton(enabled = !sending, modifier = Modifier.weight(1f), onClick = {
+                            focus.clearFocus()
+                            audio.playFilterClick()
+                            host.showDiagnostics()
+                        }) {
+                            Icon(Icons.Default.MonitorHeart, null, Modifier.size(16.dp), tint = PlataColors.BrushedSilver)
+                            Spacer(Modifier.width(6.dp))
+                            Text(tr("高级诊断"), color = PlataColors.BrushedSilver, fontSize = 13.sp)
+                        }
+                    }
                 }
             }
         }
