@@ -1,5 +1,7 @@
 package com.plata.darkroom.ui.supersnap
 
+import com.plata.darkroom.feedback.FeedbackOrigin
+import com.plata.darkroom.feedback.LocalFeedback
 import android.graphics.Bitmap
 import android.util.LruCache
 import androidx.activity.compose.BackHandler
@@ -118,6 +120,7 @@ fun ContactSheetScreen(
     var loupeBitmap by remember(roll.id) { mutableStateOf<Bitmap?>(null) }
     var openJob by remember(roll.id) { mutableStateOf<Job?>(null) }
     var isExporting by remember { mutableStateOf(false) }
+    val feedback = LocalFeedback.current
     var toastText by remember { mutableStateOf<String?>(null) }
 
     BackHandler {
@@ -291,7 +294,7 @@ fun ContactSheetScreen(
                                         toastText = PlataL10n.tr("1680px 红蜡笔接触印相表已存相册", currentLanguage)
                                         onPosterExported()
                                     } else {
-                                        toastText = PlataL10n.tr("导出失败，请重试", currentLanguage)
+                                        feedback.open(FeedbackOrigin.CONTACT, PlataL10n.tr("导出失败，请重试", currentLanguage))
                                     }
                                 }
                             }

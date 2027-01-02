@@ -25,8 +25,10 @@ struct RecipeShareSheet: View {
     @State private var recipeName: String
     @State private var renderedCard: UIImage?
     @State private var hasStartedPreviewRender = false
+    @State private var feedbackFailure: FeedbackFailure?
     @State private var toastMessage: String?
     @State private var toastTask: Task<Void, Never>? = nil
+    @State private var shareFailure: FeedbackFailure?
     @State private var shareItem: ShareableImage?
     @State private var writingCard: (token: UInt64, signature: String, image: UIImage)?
     @State private var renderingExport: (token: UInt64, signature: String)? = nil
@@ -231,11 +233,17 @@ struct RecipeShareSheet: View {
                 exportTask = nil
                 renderingExport = nil
             }
-            .sheet(item: $shareItem) { item in
+            .sheet(item: $shareItem, onDismiss: {
+                if let issue = shareFailure {
+                    feedbackFailure = issue
+                    shareFailure = nil
+                }
+            }) { item in
                 ActivityShareController(items: [item.image])
                     .ignoresSafeArea()
             }
         }
+        .feedbackOnFailure($feedbackFailure)
         .preferredColorScheme(.dark)
     }
 
@@ -325,8 +333,9 @@ struct RecipeShareSheet: View {
             } catch {
                 if error is CancellationError || Task.isCancelled { return }
                 LaunchDiagnosticsLogger.shared.log(category: "RecipeShare", level: .warning, "Card save failed: \(error.localizedDescription)")
-                showToast(error is MonochromeEngine.PhotoWriteFailure
+                let issue = FeedbackFailure(.recipeCard, error is MonochromeEngine.PhotoWriteFailure
                     ? l10n.tr("导出失败：请开启相册写入权限") : l10n.tr("配方卡保存失败，请重试"))
+                if shareItem != nil { shareFailure = issue } else { feedbackFailure = issue }
             }
         })
     }

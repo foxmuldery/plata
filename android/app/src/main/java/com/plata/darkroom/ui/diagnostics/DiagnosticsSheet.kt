@@ -1,5 +1,7 @@
 package com.plata.darkroom.ui.diagnostics
 
+import com.plata.darkroom.feedback.FeedbackOrigin
+import com.plata.darkroom.feedback.LocalFeedback
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -144,6 +146,7 @@ fun DiagnosticsSheet(
     val founderPrefs = remember(appContext) {
         appContext.getSharedPreferences("ag47_founder_gate_prefs", android.content.Context.MODE_PRIVATE)
     }
+    val feedback = LocalFeedback.current
     var founderProPanelUnlocked by remember {
         mutableStateOf(founderPrefs.getBoolean("ag47_founder_pro_panel_unlocked", false))
     }
@@ -1021,7 +1024,8 @@ fun DiagnosticsSheet(
                     }
                 }
 
-                item {
+                items(2) { index ->
+                    val directFeedback = index == 0
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1032,7 +1036,8 @@ fun DiagnosticsSheet(
                             .border(0.7.dp, Color.White.copy(alpha = 0.11f), RoundedCornerShape(11.dp))
                             .clickable {
                                 audio.playFilterClick()
-                                com.plata.darkroom.review.AppReviewPrompter.openSupportPage(appContext)
+                                if (directFeedback) feedback.open(FeedbackOrigin.SETTINGS)
+                                else com.plata.darkroom.review.AppReviewPrompter.openSupportPage(appContext)
                             }
                             .padding(horizontal = 14.dp, vertical = 12.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -1043,14 +1048,14 @@ fun DiagnosticsSheet(
                             verticalArrangement = Arrangement.spacedBy(2.dp)
                         ) {
                             Text(
-                                text = tr("问题反馈 / 技术支持"),
+                                text = tr(if (directFeedback) "反馈给开发者" else "问题反馈 / 技术支持"),
                                 color = PlataColors.BrushedSilver,
                                 fontSize = 13.5.sp,
                                 fontWeight = FontWeight.SemiBold
                             )
                             Text(
-                                text = "ag47.foxlaoy.com/support · ag47@foxlaoy.com",
-                                color = PlataColors.TextMuted,
+                                text = if (directFeedback) com.plata.darkroom.feedback.FeedbackDraft.ADDRESS else "ag47.foxlaoy.com/support",
+                                color = PlataColors.TextSecondary,
                                 fontSize = 10.5.sp,
                                 fontFamily = FontFamily.Monospace,
                                 maxLines = 1
@@ -1058,8 +1063,8 @@ fun DiagnosticsSheet(
                         }
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            text = "↗",
-                            color = PlataColors.TextMuted,
+                            text = if (directFeedback) "›" else "↗",
+                            color = PlataColors.TextSecondary,
                             fontSize = 14.sp,
                             fontWeight = FontWeight.SemiBold
                         )

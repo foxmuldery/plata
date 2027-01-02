@@ -12,6 +12,7 @@ struct DiagnosticsAboutSheet: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @EnvironmentObject private var recipeStore: RecipeStore
     @EnvironmentObject private var storeManager: StoreManager
+    @State private var showFeedback = false
     @State private var showPaywallPreview: Bool = false
     @AppStorage("ag47_founder_pro_panel_unlocked") private var founderProPanelUnlocked: Bool = false
     @State private var brandBadgeTapCount: Int = 0
@@ -26,7 +27,7 @@ struct DiagnosticsAboutSheet: View {
     @State private var activeSessionId: String?
     @State private var expandedSessionId: String?
     @State private var shareItem: DiagnosticShareItem?
-    @State private var exportErrorMessage: String?
+    @State private var reportFailure: FeedbackFailure?
     @State private var autoUploadErrors: Bool = LaunchDiagnosticsLogger.shared.autoUploadErrorsEnabled
     @State private var isUploadingReport: Bool = false
     @State private var uploadSuccessId: String?
@@ -57,6 +58,7 @@ struct DiagnosticsAboutSheet: View {
                         hardwareControlsPanel
                         appStoreReviewPanel
                         supportFeedbackPanel
+                        supportPagePanel
                         diagnosticsSubpageEntryRow
                             .id("diagnostics_subpage_entry")
                     }
@@ -86,12 +88,13 @@ struct DiagnosticsAboutSheet: View {
             reloadSessions()
         }
         .sheet(isPresented: $showDiagnosticsSubpage) {
-            diagnosticsLogsSubpageSheet
+            diagnosticsLogsSubpageSheet.feedbackOnFailure($reportFailure)
         }
         .sheet(isPresented: $showCalibrationLab) {
             ProCalibrationLabSheet()
                 .environmentObject(recipeStore)
         }
+        .sheet(isPresented: $showFeedback) { Ag47FeedbackSheet(origin: .settings) }
         .sheet(isPresented: $showPaywallPreview) {
             DarkroomPaywallSheet(context: .general)
                 .environmentObject(storeManager)
@@ -940,7 +943,7 @@ struct DiagnosticsAboutSheet: View {
                 Text(l10n.trf("已匿名上报 · 编号 #%@", uploadSuccessId))
                     .font(.system(size: 11, weight: .semibold, design: .monospaced))
                     .foregroundStyle(Color(red: 245.0 / 255.0, green: 232.0 / 255.0, blue: 196.0 / 255.0))
-            } else if let statusError = uploadErrorText ?? exportErrorMessage {
+            } else if let statusError = uploadErrorText {
                 Text(statusError)
                     .font(.system(size: 11, weight: .medium))
                     .foregroundStyle(PlataColors.crimsonReadout)
@@ -1063,25 +1066,37 @@ struct DiagnosticsAboutSheet: View {
 
     /// 中立直达技术支持与反馈页面（严格遵守苹果 1.1.7 / 5.6.1，零情绪过滤、零好评闸门）。
     private var supportFeedbackPanel: some View {
+        supportRow(title: l10n.tr("反馈给开发者"), detail: Ag47Feedback.address, icon: "paperplane", external: false) {
+            showFeedback = true
+        }
+    }
+
+    private var supportPagePanel: some View {
+        supportRow(title: l10n.tr("问题反馈 / 技术支持"), detail: "ag47.foxlaoy.com/support", icon: "questionmark.circle", external: true) {
+            AppReviewPrompter.shared.openSupportPage()
+        }
+    }
+
+    private func supportRow(title: String, detail: String, icon: String, external: Bool, action: @escaping () -> Void) -> some View {
         Button {
             HapticEngine.shared.keyClick()
             SoundEngine.shared.playFilterClick()
-            AppReviewPrompter.shared.openSupportPage()
+            action()
         } label: {
             HStack(spacing: 12) {
-                Image(systemName: "questionmark.circle")
+                Image(systemName: icon)
                     .font(.system(size: 13.5, weight: .semibold))
                     .foregroundStyle(PlataColors.engravedLabel.opacity(0.85))
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(l10n.tr("问题反馈 / 技术支持"))
+                    Text(title)
                         .font(.system(size: 13.5, weight: .semibold))
                         .foregroundStyle(PlataColors.engravedLabel)
-                    Text("ag47.foxlaoy.com/support · ag47@foxlaoy.com")
+                    Text(detail)
                         .font(.system(size: 10.5, weight: .regular, design: .monospaced))
                         .foregroundStyle(PlataColors.dimEngraving)
                 }
                 Spacer(minLength: 8)
-                Image(systemName: "arrow.up.right")
+                Image(systemName: external ? "arrow.up.right" : "chevron.right")
                     .font(.system(size: 11.5, weight: .semibold))
                     .foregroundStyle(PlataColors.dimEngraving)
             }
@@ -1116,14 +1131,13 @@ struct DiagnosticsAboutSheet: View {
     }
 
     private func exportDiagnostics() {
-        exportErrorMessage = nil
         do {
             LaunchDiagnosticsLogger.shared.log(category: "Diagnostics", "User requested export of last 10 launch diagnostic sessions")
             let url = try LaunchDiagnosticsLogger.shared.exportLastTenLaunchesFile()
             reloadSessions()
             shareItem = DiagnosticShareItem(url: url)
         } catch {
-            exportErrorMessage = l10n.tr("导出失败，请重试")
+            reportFailure = FeedbackFailure(.export, l10n.tr("导出失败，请重试"))
             reloadSessions()
         }
     }
@@ -1132,7 +1146,6 @@ struct DiagnosticsAboutSheet: View {
         isUploadingReport = true
         uploadSuccessId = nil
         uploadErrorText = nil
-        exportErrorMessage = nil
 
         Task {
             do {

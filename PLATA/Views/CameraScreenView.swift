@@ -134,6 +134,8 @@ struct CameraScreenView: View {
     @State private var showFilmCatalog: Bool = false
     @State private var catalogInitialFocus: CatalogInitialFocus = .film
     @State private var filterCatalogInitial: OpticalColorFilter? = nil
+    @State private var feedbackFailure: FeedbackFailure?
+    @State private var feedbackCover = false
     @State private var showDiagnosticsSheet: Bool = false
     @State private var showMemoryConfigurator: Bool = false
     @ObservedObject private var quickStore = QuickSnapStore.shared
@@ -178,7 +180,7 @@ struct CameraScreenView: View {
     }
 
     private var cameraCovered: Bool {
-        dismissingCameraCover || showFilmCatalog || showDiagnosticsSheet || showMemoryConfigurator
+        dismissingCameraCover || feedbackCover || feedbackFailure != nil || showFilmCatalog || showDiagnosticsSheet || showMemoryConfigurator
             || paywallContext != nil || activeContactSheetRoll != nil
     }
 
@@ -491,6 +493,7 @@ struct CameraScreenView: View {
             }
         }
         .ignoresSafeArea(edges: isLandscapeLayout ? [.horizontal, .bottom] : [])
+        .feedbackOnFailure($feedbackFailure, cover: $feedbackCover)
         .onChange(of: availableRouteID, initial: true) { _, _ in consumeRouteIfReady() }
         .fullScreenCover(isPresented: $showFilmCatalog, onDismiss: cameraCoverDismissed) {
             FilmCatalogSheet(
@@ -2355,7 +2358,7 @@ struct CameraScreenView: View {
             guard let bundle = await camera.captureFullResolutionNegative(mode: captureMode, suppressSystemSound: true, quickSnap: quickSnap) else {
                 // No print was queued. Preserve a still-running predecessor for the next tap.
                 if quickSnap { quickPrintTail = previousPrint }
-                showStatus(l10n.tr("底片保存失败，请重试"))
+                feedbackFailure = FeedbackFailure(.captureSave, l10n.tr("底片保存失败，请重试"))
                 return
             }
             let rawNegative = bundle.negativeImage
@@ -2432,19 +2435,21 @@ struct CameraScreenView: View {
                     let suffix = bundle.usedRawPipeline ? " · \(bundle.pipelineTag)" : ""
                     status = l10n.trf("已保存 · %@", "\(stock.code)\(suffix)")
                 }
-                if !vaultOk || result.original == .failed || previewSequence == capture.sequence {
-                    showStatus(result.original == .failed ? "\(status) · \(l10n.tr("彩色原片归档失败"))" : status)
+                if !vaultOk || result.original == .failed {
+                    feedbackFailure = FeedbackFailure(.captureSave, result.original == .failed ? "\(status) · \(l10n.tr("彩色原片归档失败"))" : status)
+                } else if previewSequence == capture.sequence {
+                    showStatus(status)
                 }
             } else if vaultOk {
                 switch result.print {
-                case .denied: showStatus(l10n.tr("底片已存暗房 · 请允许相册权限"))
-                case .renderFailed: showStatus(l10n.tr("底片已入库，但成片渲染失败，请在暗房重冲"))
-                default: showStatus(l10n.tr("底片已存暗房 · 成片未写入相册"))
+                case .denied: feedbackFailure = FeedbackFailure(.photoWrite, l10n.tr("底片已存暗房 · 请允许相册权限"))
+                case .renderFailed: feedbackFailure = FeedbackFailure(.export, l10n.tr("底片已入库，但成片渲染失败，请在暗房重冲"))
+                default: feedbackFailure = FeedbackFailure(.photoWrite, l10n.tr("底片已存暗房 · 成片未写入相册"))
                 }
             } else if result.originalRetained {
-                showStatus(l10n.tr("仅保留了彩色原片，黑白成片未保存"))
+                feedbackFailure = FeedbackFailure(.captureSave, l10n.tr("仅保留了彩色原片，黑白成片未保存"))
             } else {
-                showStatus(l10n.tr("底片保存失败，请重试"))
+                feedbackFailure = FeedbackFailure(.captureSave, l10n.tr("底片保存失败，请重试"))
             }
         }
         if quickSnap { quickPrintTail = work }

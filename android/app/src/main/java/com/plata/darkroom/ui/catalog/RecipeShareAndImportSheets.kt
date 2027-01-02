@@ -1,5 +1,7 @@
 package com.plata.darkroom.ui.catalog
 
+import com.plata.darkroom.feedback.FeedbackOrigin
+import com.plata.darkroom.feedback.LocalFeedback
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -88,6 +90,7 @@ fun RecipeShareSheet(
     var recipeName by remember { mutableStateOf("${baseRecipe.name} LAB") }
     var savingCard by remember { mutableStateOf(false) }
     var cardPreview by remember { mutableStateOf<Bitmap?>(null) }
+    val feedback = LocalFeedback.current
     var feedbackMsg by remember { mutableStateOf<String?>(null) }
 
     val payload = remember(recipeName, baseRecipe.id, params) {
@@ -224,7 +227,7 @@ fun RecipeShareSheet(
                                     audio.playDarkroomDone()
                                     feedbackMsg = PlataL10n.tr("暗房配方卡（1440×1920）已保存至相册", currentLanguage)
                                 } else {
-                                    feedbackMsg = PlataL10n.tr("配方卡保存失败，请重试", currentLanguage)
+                                    feedback.open(FeedbackOrigin.RECIPE, PlataL10n.tr("配方卡保存失败，请重试", currentLanguage))
                                 }
                             }
                         },

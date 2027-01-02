@@ -1,5 +1,9 @@
 package com.plata.darkroom
 
+import com.plata.darkroom.feedback.FeedbackOrigin
+import com.plata.darkroom.feedback.LocalFeedback
+import com.plata.darkroom.feedback.FeedbackHost
+import com.plata.darkroom.feedback.FeedbackDialog
 import android.Manifest
 import android.app.Activity
 import android.content.Intent
@@ -284,6 +288,7 @@ private fun PlataAppRoot(
             }
         ).also { it.recordActiveDay() }
     }
+    var pendingShareFailure by remember { mutableStateOf<Pair<FeedbackOrigin, String>?>(null) }
     var pendingShareReviewSignature by remember { mutableStateOf<String?>(null) }
     var isReviewBusyProvider by remember { mutableStateOf<() -> Boolean>({ false }) }
     var showFilmInfoOnPrint by remember { mutableStateOf(recipeRepo.isPrintShowFilmInfoEnabled()) }
@@ -450,6 +455,7 @@ private fun PlataAppRoot(
     var runContactSheetRitual by remember { mutableStateOf(false) }
     var superSnapFocusStop by remember { mutableStateOf(SuperSnapFocusStop.DEFAULT) }
     var savedEvBeforeSuperSnap by remember { mutableStateOf<Float?>(null) }
+    val feedback = remember { FeedbackHost() }
     var showDiagnostics by remember { mutableStateOf(launchScreenExtra == "settings") }
     var showCalibrationLab by remember { mutableStateOf(false) }
     var showRawPipelineGuide by remember { mutableStateOf(false) }
@@ -617,7 +623,7 @@ private fun PlataAppRoot(
     var statusJob by remember { mutableStateOf<Job?>(null) }
     var isExposing by remember { mutableStateOf(false) }
     isReviewBusyProvider = {
-        isExposing || isPreparingShare || showFilmCatalog || showDiagnostics ||
+        feedback.origin != null || isExposing || isPreparingShare || showFilmCatalog || showDiagnostics ||
             showRecipeShareSheet || showRecipeImportSheet || showRawPipelineGuide ||
             showLicenseActivationSheet || paywallContext != null || activeContactSheetRoll != null
     }
@@ -737,8 +743,13 @@ private fun PlataAppRoot(
             }
             when {
                 onSaved != null -> onSaved(result?.galleryUri != null)
-                result != null -> sharePrint(result, "分享 Ag47 暗房配方卡")
-                else -> postBanner(PlataL10n.tr("暗房配方卡分享准备失败，请重试", appLanguage))
+                result != null -> {
+                    if (result.galleryUri == null) {
+                        pendingShareFailure = FeedbackOrigin.RECIPE to PlataL10n.tr("配方卡保存失败，请重试", appLanguage)
+                    }
+                    sharePrint(result, "分享 Ag47 暗房配方卡")
+                }
+                else -> feedback.open(FeedbackOrigin.RECIPE, PlataL10n.tr("暗房配方卡分享准备失败，请重试", appLanguage))
             }
         }
     }
@@ -1189,7 +1200,7 @@ private fun PlataAppRoot(
         selfTimerJob = null
         selfTimerRemaining = 0
     }
-    fun cameraCovered() = showFilmCatalog || showDiagnostics || activeContactSheetRoll != null ||
+    fun cameraCovered() = feedback.origin != null || showFilmCatalog || showDiagnostics || activeContactSheetRoll != null ||
         showRecipeImportSheet || showRecipeShareSheet || showCalibrationLab || showRawPipelineGuide ||
         showLicenseActivationSheet || paywallContext != null
 
@@ -1278,6 +1289,10 @@ private fun PlataAppRoot(
                     isActivityResumed = true
                     audio.setForeground(true)
                     reviewPrompter.recordActiveDay()
+                    pendingShareFailure?.let { (origin, message) ->
+                        pendingShareFailure = null
+                        feedback.open(origin, message)
+                    }
                     pendingShareReviewSignature?.let { sig ->
                         pendingShareReviewSignature = null
                         reviewPrompter.recordPrintExportedAndMaybePrompt(
@@ -1564,7 +1579,7 @@ private fun PlataAppRoot(
 
     // Only legacy public shared storage requires a runtime write permission.
     val legacyStorage = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { allowed ->
-        if (!allowed) postBanner(PlataL10n.tr("导出失败：请开启相册写入权限", appLanguage))
+        if (!allowed) feedback.open(FeedbackOrigin.PHOTO, PlataL10n.tr("导出失败：请开启相册写入权限", appLanguage))
     }
     LaunchedEffect(hasCameraPermission, surfaceMode) {
         if (android.os.Build.VERSION.SDK_INT <= 28 && (hasCameraPermission || surfaceMode != AppSurfaceMode.CAMERA) &&
@@ -1610,7 +1625,7 @@ private fun PlataAppRoot(
                         }
                         if (commit == null) {
                             recycleIfUnreferenced(imported)
-                            postBanner(PlataL10n.tr("底片保存失败，请重试", appLanguage))
+                            feedback.open(FeedbackOrigin.CAPTURE, PlataL10n.tr("底片保存失败，请重试", appLanguage))
                             return@launch
                         }
                         if (!selection.accept(ticket)) {
@@ -1713,7 +1728,7 @@ private fun PlataAppRoot(
                         runCatching { negativeStorage.saveRawJpegNegative(bytes, capturedAtMs) }.getOrNull()
                     }
                     if (committed == null) {
-                        postBanner(PlataL10n.tr("底片保存失败，请重试", appLanguage))
+                        feedback.open(FeedbackOrigin.CAPTURE, PlataL10n.tr("底片保存失败，请重试", appLanguage))
                         return@launch
                     }
                     val bmp = committed.image
@@ -1804,7 +1819,7 @@ private fun PlataAppRoot(
                             if (!quickSnap) postBanner(PlataL10n.trf("已保存 · %@", appLanguage, shot.baseRecipeName))
                         }.onFailure {
                             diagnostics.log("Capture", "Negative saved, print failed: ${it.message}", level = "ERROR")
-                            postBanner(PlataL10n.tr("底片已入库，但成片渲染失败，请在暗房重冲", appLanguage))
+                            feedback.open(FeedbackOrigin.CAPTURE, PlataL10n.tr("底片已入库，但成片渲染失败，请在暗房重冲", appLanguage))
                         }
                     } finally {
                         // Rejected UI selection still owns this bitmap during print/roll work.
@@ -1916,9 +1931,11 @@ private fun PlataAppRoot(
 
     // Lock physical camera/darkroom hardware chassis to LTR even under Arabic system/app locale (Arabic BiDi text renders natively inside Text)
     CompositionLocalProvider(
+        LocalFeedback provides feedback,
         LocalAppLanguage provides appLanguage,
         LocalLayoutDirection provides LayoutDirection.Ltr
     ) {
+    FeedbackDialog(feedback, audio)
     Box(modifier = Modifier.fillMaxSize()) {
         when {
             showLicenseActivationSheet -> {
@@ -2196,7 +2213,7 @@ private fun PlataAppRoot(
                             activeContactSheetRoll = updated
                             latestDevelopedRoll = superSnapRollStore.developedRolls.firstOrNull()
                         } else {
-                            postBanner(PlataL10n.tr("底片保存失败，请重试", appLanguage))
+                            feedback.open(FeedbackOrigin.CAPTURE, PlataL10n.tr("底片保存失败，请重试", appLanguage))
                         }
                     },
                     onSendFrameToDarkroom = { frame, bitmap ->
@@ -2294,7 +2311,7 @@ private fun PlataAppRoot(
                                 isBusyProvider = { showDiagnostics || paywallContext != null }
                             )
                         } else {
-                            postBanner(PlataL10n.tr("底片保存失败，请重试", appLanguage))
+                            feedback.open(FeedbackOrigin.CAPTURE, PlataL10n.tr("底片保存失败，请重试", appLanguage))
                         }
                     },
                     onOpenLatestContactSheet = { roll ->
@@ -2581,7 +2598,7 @@ private fun PlataAppRoot(
                             }
                             context.startActivity(Intent.createChooser(intent, PlataL10n.tr("导出 Ag47 首次+近10次完整诊断日志", appLanguage)))
                         }.onFailure {
-                            postBanner(PlataL10n.tr("诊断日志导出失败", appLanguage))
+                            feedback.open(FeedbackOrigin.EXPORT, PlataL10n.tr("诊断日志导出失败", appLanguage))
                         }
                     },
                     onExportErrorReport = {
@@ -2594,7 +2611,7 @@ private fun PlataAppRoot(
                             }
                             context.startActivity(Intent.createChooser(intent, PlataL10n.tr("导出 Ag47 错误与崩溃报告", appLanguage)))
                         }.onFailure {
-                            postBanner(PlataL10n.tr("错误报告导出失败", appLanguage))
+                            feedback.open(FeedbackOrigin.EXPORT, PlataL10n.tr("错误报告导出失败", appLanguage))
                         }
                     },
                     hasProAccess = hasProAccess,
@@ -3740,21 +3757,17 @@ private fun PlataAppRoot(
                                     pendingRecipeCard = currentSignature.takeIf { snapshotDualCard && !cardOk }
                                     savedRecipeCard = cardSignature.takeIf { snapshotDualCard && cardOk }
                                     exportResult = printRes
-                                    postBanner(
-                                        when {
-                                            snapshotDualCard && cardOk ->
-                                                PlataL10n.tr("双图流已存相册（成片 + 配方卡）", appLanguage)
-                                            snapshotDualCard && !cardOk ->
-                                                PlataL10n.tr("主成片已存相册，但配方卡保存失败", appLanguage)
-                                            else ->
-                                                "${PlataL10n.tr("已冲印保存至相册", appLanguage)} · ${printRes.width}×${printRes.height}"
-                                        },
-                                        tone = if (snapshotDualCard && !cardOk) {
-                                            com.plata.darkroom.ui.print.PrintBannerTone.ERROR
-                                        } else {
-                                            com.plata.darkroom.ui.print.PrintBannerTone.SUCCESS
+                                    when {
+                                        snapshotDualCard && !cardOk -> {
+                                            val message = PlataL10n.tr("主成片已存相册，但配方卡保存失败", appLanguage)
+                                            if (sharing) pendingShareFailure = FeedbackOrigin.RECIPE to message
+                                            else feedback.open(FeedbackOrigin.RECIPE, message)
                                         }
-                                    )
+                                        snapshotDualCard -> postBanner(PlataL10n.tr("双图流已存相册（成片 + 配方卡）", appLanguage),
+                                            tone = com.plata.darkroom.ui.print.PrintBannerTone.SUCCESS)
+                                        else -> postBanner("${PlataL10n.tr("已冲印保存至相册", appLanguage)} · ${printRes.width}×${printRes.height}",
+                                            tone = com.plata.darkroom.ui.print.PrintBannerTone.SUCCESS)
+                                    }
                                 }
                             } else if (autoCompressedShareOnly) {
                                 diagnostics.log("PrintRoom", "Prepared social-optimized share print (${snapshotPreset.name}, ${printRes.width}x${printRes.height}, ${printRes.fileName})")
@@ -3762,6 +3775,9 @@ private fun PlataAppRoot(
                                 diagnostics.log("PrintRoom", "Share print local gallery save skipped; launching share sheet directly (${printRes.fileName})", level = "WARN")
                             }
                             if (sharing && stillSameNegative) {
+                                if (!didSavePrint && !autoCompressedShareOnly) {
+                                    pendingShareFailure = FeedbackOrigin.PHOTO to PlataL10n.tr("成片未写入相册", appLanguage)
+                                }
                                 pendingShareReviewSignature = currentSignature
                                 sharePrint(printRes, "分享 Ag47 银盐成片")
                             } else if (didSavePrint && !sharing) {
@@ -3773,10 +3789,10 @@ private fun PlataAppRoot(
                             }
                         } else {
                             if (trigger == com.plata.darkroom.model.PrintExportTriggerSource.SHARE) {
-                                postBanner(PlataL10n.tr("分享渲染失败，请重试", appLanguage), tone = com.plata.darkroom.ui.print.PrintBannerTone.ERROR)
+                                feedback.open(FeedbackOrigin.EXPORT, PlataL10n.tr("分享渲染失败，请重试", appLanguage))
                             } else {
                                 diagnostics.log("PrintRoom", "Offscreen gallery print export failed", level = "ERROR")
-                                postBanner(PlataL10n.tr("离屏银盐冲印失败，请重试", appLanguage), tone = com.plata.darkroom.ui.print.PrintBannerTone.ERROR)
+                                feedback.open(FeedbackOrigin.EXPORT, PlataL10n.tr("离屏银盐冲印失败，请重试", appLanguage))
                             }
                         }
                     }

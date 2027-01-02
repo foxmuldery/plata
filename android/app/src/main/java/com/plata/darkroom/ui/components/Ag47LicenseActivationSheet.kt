@@ -1,5 +1,7 @@
 package com.plata.darkroom.ui.components
 
+import com.plata.darkroom.feedback.FeedbackOrigin
+import com.plata.darkroom.feedback.LocalFeedback
 import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.BackHandler
@@ -95,6 +97,7 @@ fun Ag47LicenseActivationSheet(
     var rawInput by remember { mutableStateOf("") }
     var isBusy by remember { mutableStateOf(false) }
     var statusMessage by remember { mutableStateOf<String?>(null) }
+    val feedback = LocalFeedback.current
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var showContactSupportHint by remember { mutableStateOf(false) }
     var deviceFullState by remember { mutableStateOf<ActivateResult.DeviceFull?>(null) }
@@ -686,6 +689,10 @@ fun Ag47LicenseActivationSheet(
                         lineHeight = 17.sp,
                         fontWeight = FontWeight.Medium
                     )
+                    androidx.compose.material3.TextButton(onClick = {
+                        audio.playFilterClick()
+                        feedback.open(FeedbackOrigin.LICENSE)
+                    }) { Text(tr("发给开发者"), color = PlataColors.TextPrimary) }
                     if (showContactSupportHint) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),

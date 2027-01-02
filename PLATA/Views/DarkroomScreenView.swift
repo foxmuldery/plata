@@ -449,6 +449,7 @@ struct DarkroomScreenView: View {
     @State private var isExposing: Bool = false
     @State private var isPreparingShare: Bool = false
     @State private var lastShareExportSignature: String? = nil
+    @State private var shareFailure: FeedbackFailure?
     @State private var lastShareSavedToGallery: Bool = false
     @State private var exportPreset: PrintExportPreset = .social1440
     @State private var cropTransform: PrintCropTransform = PrintCropTransform()
@@ -470,6 +471,7 @@ struct DarkroomScreenView: View {
     @State private var pickerItem: PhotosPickerItem?
     @State private var importTask: Task<Void, Never>? = nil
     @State private var importGeneration: UInt64 = 0
+    @State private var feedbackFailure: FeedbackFailure?
     @State private var showFilmCatalog: Bool = false
     @State private var showInlineFilmStrip: Bool = false
     @State private var showRecipeShareSheet: Bool = false
@@ -611,6 +613,10 @@ struct DarkroomScreenView: View {
                         },
                         onRenderForShare: { await performUnifiedPrintExport(trigger: .share, oriented: $0) },
                         onShareSheetDismissed: { completed in
+                            if let issue = shareFailure {
+                                feedbackFailure = issue
+                                shareFailure = nil
+                            }
                             guard let sig = lastShareExportSignature else { return }
                             let savedToGallery = lastShareSavedToGallery
                             lastShareExportSignature = nil
@@ -709,6 +715,7 @@ struct DarkroomScreenView: View {
                 }
             }
         }
+        .feedbackOnFailure($feedbackFailure)
         .onAppear {
             synchronizeActiveNegativeSelection()
             AppReviewPrompter.shared.maybePromptAfterCameraCapturesIfIdle {
@@ -3562,7 +3569,8 @@ struct DarkroomScreenView: View {
                 return true
             } catch {
                 pendingRecipeCard = currentSignature
-                showStatus(l10n.tr("主成片已存相册，但配方卡保存失败"), tone: .error)
+                let issue = FeedbackFailure(.recipeCard, l10n.tr("主成片已存相册，但配方卡保存失败"))
+                if trigger == .share { shareFailure = issue } else { feedbackFailure = issue }
                 return false
             }
         }
@@ -3653,7 +3661,7 @@ struct DarkroomScreenView: View {
 
         guard let printImg else {
             LaunchDiagnosticsLogger.shared.log(category: "Darkroom", level: .error, "Darkroom offscreen renderFinalPrint returned nil")
-            showStatus(l10n.tr("导出失败，请重试"), tone: .error)
+            feedbackFailure = FeedbackFailure(.export, l10n.tr("导出失败，请重试"))
             return nil
         }
 
@@ -3699,6 +3707,8 @@ struct DarkroomScreenView: View {
                 printExportCache.recordExport(signature: currentSignature, artifact: printImg, savedToGallery: false)
                 lastShareExportSignature = currentSignature
                 lastShareSavedToGallery = false
+                shareFailure = FeedbackFailure(.photoWrite, error is MonochromeEngine.PhotoWriteFailure
+                    ? l10n.tr("导出失败：请开启相册写入权限") : l10n.tr("成片未写入相册"))
                 LaunchDiagnosticsLogger.shared.log(
                     category: "PrintRoom",
                     level: .warning,
@@ -3707,8 +3717,8 @@ struct DarkroomScreenView: View {
                 return printImg
             } else {
                 LaunchDiagnosticsLogger.shared.log(category: "Darkroom", level: .error, "Darkroom photo library save failed: \(error.localizedDescription)")
-                showStatus(error is MonochromeEngine.PhotoWriteFailure
-                    ? l10n.tr("导出失败：请开启相册写入权限") : l10n.tr("导出失败，请重试"), tone: .error)
+                feedbackFailure = FeedbackFailure(.photoWrite, error is MonochromeEngine.PhotoWriteFailure
+                    ? l10n.tr("导出失败：请开启相册写入权限") : l10n.tr("导出失败，请重试"))
                 return nil
             }
         }

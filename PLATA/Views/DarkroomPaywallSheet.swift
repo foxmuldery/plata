@@ -93,6 +93,7 @@ struct DarkroomPaywallSheet: View {
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var storeManager: StoreManager
     @ObservedObject private var l10n = PlataL10n.shared
+    @State private var feedbackFailure: FeedbackFailure?
     @State private var activeShowcase: Ag47FeatureShowcaseKind? = nil
     @State private var showOfferCodeRedemption = false
     @State private var showCelebrationWelcome = false
@@ -473,11 +474,18 @@ struct DarkroomPaywallSheet: View {
                                 HapticEngine.shared.keyClick()
                                 let wasUnlocked = storeManager.hasProAccess
                                 Task {
+                                    storeManager.errorMessage = nil
                                     await storeManager.restorePurchases()
+                                    if let error = storeManager.errorMessage {
+                                        feedbackFailure = FeedbackFailure(.restore, error)
+                                        return
+                                    }
                                     if storeManager.hasProAccess && !wasUnlocked {
                                         triggerCelebrationWelcome()
                                     } else if storeManager.hasProAccess {
                                         dismiss()
+                                    } else {
+                                        feedbackFailure = FeedbackFailure(.restore, l10n.tr("未找到可恢复的购买"))
                                     }
                                 }
                             }
@@ -511,6 +519,7 @@ struct DarkroomPaywallSheet: View {
         .background(PlataColors.anodizedChassis.ignoresSafeArea())
         .preferredColorScheme(.dark)
         .presentationDetents([.large])
+        .feedbackOnFailure($feedbackFailure)
         .sheet(item: $activeShowcase) { kind in
             Ag47FeatureShowcaseSheet(kind: kind)
         }

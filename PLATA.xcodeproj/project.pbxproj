@@ -16,6 +16,7 @@
 		16EB58BD926AEF9B914C04FB /* AVFoundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = B32A549AD3B3B9EA0E9AEC8E /* AVFoundation.framework */; };
 		1BE495B9F9A69175D5A6B8B4 /* CoreHaptics.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 1DBBE0B2161D297609BA68D6 /* CoreHaptics.framework */; };
 		1E3B887E13F68F8B0EF2A63A /* DiagnosticsAboutSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1297CF8E79624009D65D344C /* DiagnosticsAboutSheet.swift */; };
+		5273883109695EFB3C61E28F /* Ag47FeedbackSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = D2CAF6674DA478940CC3AFEA /* Ag47FeedbackSheet.swift */; };
 		1FB59F14CCF32C53E377BA6E /* ContactSheetView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 68991153A87BE84FB3F2EABD /* ContactSheetView.swift */; };
 		2161A9E82BFA57E9D52BE2A6 /* CoreImage.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = C1C7F4AE571CB7479A6A8C2A /* CoreImage.framework */; };
 		21EEB457914E622ED052EA18 /* ProCalibrationLabSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4D1A04EE7898781ED28052C4 /* ProCalibrationLabSheet.swift */; };
@@ -45,6 +46,7 @@
 		861678303CFB75F61AD40A6B /* AppReviewPrompter.swift in Sources */ = {isa = PBXBuildFile; fileRef = E2DB696E51182FEC28EB6B5F /* AppReviewPrompter.swift */; };
 		89EDA331B7B0F0962443D275 /* SoundEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 88985A5EF9546B75AC769490 /* SoundEngine.swift */; };
 		8BDA71DA341BDE2E4EF09B20 /* StoreReviewPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5B215D30DAA11C4DC9FBA2D0 /* StoreReviewPolicyTests.swift */; };
+		93C82F5009C60C677DA9263A /* Ag47FeedbackTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8C6D2632D4C713054E4F6816 /* Ag47FeedbackTests.swift */; };
 		909311FE4AA42783988BE956 /* SuperSnapScreenView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC720BF11722C502663199EB /* SuperSnapScreenView.swift */; };
 		90ED511BF2BC97767F176E73 /* Ag47EcosystemBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = F2575FB0E1464665CC2BBB3E /* Ag47EcosystemBridge.swift */; };
 		9B10DEA611C458CC62D59C6B /* LaunchDiagnosticsLogger.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6AD76B6E78F6CCBC53FF71D3 /* LaunchDiagnosticsLogger.swift */; };
@@ -127,6 +129,7 @@
 		03BFFFA3FCE79565B0789189 /* SwiftUI.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = SwiftUI.framework; path = System/Library/Frameworks/SwiftUI.framework; sourceTree = SDKROOT; };
 		05CC6D5995F5546BD0EE8546 /* PlataEngineTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlataEngineTests.swift; sourceTree = "<group>"; };
 		1297CF8E79624009D65D344C /* DiagnosticsAboutSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DiagnosticsAboutSheet.swift; sourceTree = "<group>"; };
+		D2CAF6674DA478940CC3AFEA /* Ag47FeedbackSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Ag47FeedbackSheet.swift; sourceTree = "<group>"; };
 		16CB9453627819CFB6958423 /* Plata.storekit */ = {isa = PBXFileReference; path = Plata.storekit; sourceTree = "<group>"; };
 		1BBBB6089100469729250176 /* Ag47EcosystemModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Ag47EcosystemModels.swift; sourceTree = "<group>"; };
 		1DBBE0B2161D297609BA68D6 /* CoreHaptics.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = CoreHaptics.framework; path = System/Library/Frameworks/CoreHaptics.framework; sourceTree = SDKROOT; };
@@ -154,6 +157,7 @@
 		5550BA0B9F1B319B2EABEDBD /* SuperSnapModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SuperSnapModels.swift; sourceTree = "<group>"; };
 		55B138607E6DADA849B13305 /* StoreReviewPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StoreReviewPolicy.swift; sourceTree = "<group>"; };
 		5B215D30DAA11C4DC9FBA2D0 /* StoreReviewPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StoreReviewPolicyTests.swift; sourceTree = "<group>"; };
+		8C6D2632D4C713054E4F6816 /* Ag47FeedbackTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Ag47FeedbackTests.swift; sourceTree = "<group>"; };
 		607BFBEBB01A54764DE728D2 /* OpticalCoatedViewfinderOverlay.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OpticalCoatedViewfinderOverlay.swift; sourceTree = "<group>"; };
 		677F2FDA49284FDF88B30A31 /* PLATA-Bridging-Header.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = "PLATA-Bridging-Header.h"; sourceTree = "<group>"; };
 		68991153A87BE84FB3F2EABD /* ContactSheetView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContactSheetView.swift; sourceTree = "<group>"; };
@@ -382,6 +386,7 @@
 				CB628ED3DA7EA70A8BFCC362 /* DarkroomScreenView.swift */,
 				392938EE53A1594732602F4D /* DarkroomStudioRedesignComponents.swift */,
 				1297CF8E79624009D65D344C /* DiagnosticsAboutSheet.swift */,
+				D2CAF6674DA478940CC3AFEA /* Ag47FeedbackSheet.swift */,
 				DE96F663149FD9EFC1EB240D /* FilmBoxArtView.swift */,
 				8D7B2DF5256C83B99AB504FA /* FilmCatalogSheet.swift */,
 				607BFBEBB01A54764DE728D2 /* OpticalCoatedViewfinderOverlay.swift */,
@@ -402,6 +407,7 @@
 				05CC6D5995F5546BD0EE8546 /* PlataEngineTests.swift */,
 				6ED172AAA36FE873D79BA081 /* PlataObjCExceptionGuardTests.m */,
 				5B215D30DAA11C4DC9FBA2D0 /* StoreReviewPolicyTests.swift */,
+				8C6D2632D4C713054E4F6816 /* Ag47FeedbackTests.swift */,
 			);
 			path = PLATATests;
 			sourceTree = "<group>";
@@ -572,6 +578,7 @@
 				AA19334097B353075C2DA1A5 /* PlataEngineTests.swift in Sources */,
 				EEE515BA96D8E7F3557F31CA /* PlataObjCExceptionGuardTests.m in Sources */,
 				8BDA71DA341BDE2E4EF09B20 /* StoreReviewPolicyTests.swift in Sources */,
+				93C82F5009C60C677DA9263A /* Ag47FeedbackTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -605,6 +612,7 @@
 				D18AD0E9F5C127110A16DC59 /* DarkroomScreenView.swift in Sources */,
 				3E49B47325FBF84E4527800B /* DarkroomStudioRedesignComponents.swift in Sources */,
 				1E3B887E13F68F8B0EF2A63A /* DiagnosticsAboutSheet.swift in Sources */,
+				5273883109695EFB3C61E28F /* Ag47FeedbackSheet.swift in Sources */,
 				B053E4B3CAFC245BBF6E0CB5 /* FilmBoxArtView.swift in Sources */,
 				D7FA082C85A9E1866F3777D5 /* FilmCatalogSheet.swift in Sources */,
 				6837A8A32F40065ACDE3E69D /* FilmStock.swift in Sources */,

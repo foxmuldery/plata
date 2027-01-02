@@ -96,6 +96,7 @@ struct ContactSheetView: View {
     @GestureState private var loupeFrame: SuperSnapFrame?
     @State private var loupeImage: (id: UUID, image: UIImage)?
     @State private var openingFrame: SuperSnapFrame?
+    @State private var feedbackFailure: FeedbackFailure?
     @State private var statusToast: String? = nil
     @State private var isExportingPoster: Bool = false
     @State private var thumbnails = ContactSheetThumbnails()
@@ -150,6 +151,7 @@ struct ContactSheetView: View {
                     .allowsHitTesting(false)
             }
         }
+        .feedbackOnFailure($feedbackFailure)
         .task(id: loupeFrame?.id) {
             loupeImage = nil
             guard let frame = loupeFrame else { return }
@@ -493,11 +495,11 @@ struct ContactSheetView: View {
                     isExportingPoster || isDeveloping || loupeFrame != nil || openingFrame != nil
                 }
             } catch ContactSheetExport.Failure.missingImage {
-                showToast(l10n.tr("底片读取失败或文件超限"))
+                feedbackFailure = FeedbackFailure(.contactSheet, l10n.tr("底片读取失败或文件超限"))
             } catch MonochromeEngine.PhotoWriteFailure.accessDenied {
-                showToast(l10n.tr("导出失败：请开启相册写入权限"))
+                feedbackFailure = FeedbackFailure(.contactSheet, l10n.tr("导出失败：请开启相册写入权限"))
             } catch {
-                showToast(l10n.tr("导出失败，请重试"))
+                feedbackFailure = FeedbackFailure(.contactSheet, l10n.tr("导出失败，请重试"))
             }
         }
     }

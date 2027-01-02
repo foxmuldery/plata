@@ -32,6 +32,7 @@ struct ProCalibrationLabSheet: View {
     @ObservedObject private var opticalPrefs = OpticalPreferences.shared
     @ObservedObject private var l10n = PlataL10n.shared
 
+    @State private var feedbackFailure: FeedbackFailure?
     @State private var selectedStockId: String = "street_400"
     @State private var activeFilter: OpticalColorFilter = .off
     @State private var activeTab: CalibrationTab = .curve
@@ -84,6 +85,7 @@ struct ProCalibrationLabSheet: View {
             bottomActionDock
         }
         .background(PlataColors.anodizedChassis.ignoresSafeArea())
+        .feedbackOnFailure($feedbackFailure)
         .preferredColorScheme(.dark)
         .onChange(of: pickerItem) { _, item in
             guard let item else { return }
@@ -725,7 +727,7 @@ struct ProCalibrationLabSheet: View {
             HapticEngine.shared.filmLoadConfirm()
             shareItem = CalibrationShareItem(url: url)
         } catch {
-            showStatus("导出失败：\(error.localizedDescription)")
+            feedbackFailure = FeedbackFailure(.export, l10n.tr("导出失败，请重试"))
         }
     }
 
